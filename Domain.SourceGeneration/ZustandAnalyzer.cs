@@ -67,8 +67,8 @@ public sealed class ZustandAnalyzer : DiagnosticAnalyzer
     {
         var t = (INamedTypeSymbol)ctx.Symbol;
         if (t.TypeKind != TypeKind.Class) return;
-        var quellart = !t.IsAbstract && Funktionsform.IstQuellart(t);
-        var baustein = !t.IsAbstract && (Funktionsform.IstFunktion(t) || quellart);
+        var ohneEingang = !t.IsAbstract && Funktionsform.IstOhneEingang(t);
+        var baustein = !t.IsAbstract && Funktionsform.IstFunktion(t);
         var technikUmsetzung = !t.IsAbstract && technik.IstUmsetzung(t);
 
         // IZustand<T> außerhalb einer Funktions-Klasse bzw. Technik-Umsetzung.
@@ -85,7 +85,7 @@ public sealed class ZustandAnalyzer : DiagnosticAnalyzer
             foreach (var (text, ort) in fehler) ctx.ReportDiagnostic(Diagnostic.Create(Regel, ort, t.Name, text));
         }
 
-        if (!baustein || quellart) return;   // eine Quellart merkt sich selbst, was sie gesehen hat
+        if (!baustein || ohneEingang) return;   // eine Funktion ohne Eingang merkt sich selbst, was sie gesehen hat
         foreach (var m in t.GetMembers().Where(m => !m.IsImplicitlyDeclared))
         {
             switch (m)

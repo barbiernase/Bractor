@@ -13,7 +13,7 @@ public enum DateiFertigArt { Stabil, Marker }
 public enum DateiKennungArt { NameGroesse, PfadGroesseZeit }
 
 /// <summary>
-/// Die Konfig eines Dateiwächters (Werte am Knoten der Instanz, z. B. <c>"Eingang": { "Pfad": "/share/linie1", "Muster": ["*.png"] }</c>).
+/// Die Konfig eines Dateiwächters (Werte seiner Instanz, z. B. <c>"Pfad": "/share/linie1", "Muster": ["*.png"]</c>).
 /// <see cref="TimeSpan.Zero"/> heißt der Standard (Intervall eine Sekunde, Fenster eine Sekunde).
 /// </summary>
 public sealed record Dateiwaechterkonfig(
@@ -39,20 +39,21 @@ public sealed class Gesehen
 }
 
 /// <summary>
-/// Der DATEIWÄCHTER (Katalog des Frameworks, docs/04 §4.7): eine Quellart (IQuellart), eine Quelle einer App. Er LIEST nur — er legt nichts an, verschiebt und
+/// Der DATEIWÄCHTER (Katalog des Frameworks, docs/04 §4.7): eine Funktion ohne Eingang — sie läuft als Instanz auf einem Rechner
+/// (<c>funktionen/&lt;instanz&gt;.json</c>), eine Übersetzung macht aus <see cref="DateiGefunden"/> nach dem Typ einen Command. Er LIEST nur — er legt nichts an, verschiebt und
 /// löscht nichts. Ein Weckruf (Intervall oder, bei <see cref="DateiErkennung.EreignisUndAbfrage"/>, ein Dateisystem-Ereignis) löst einen Scan aus; der
 /// Scan entscheidet (Inv. 2); je fertige, noch nicht gesehene Datei ein <see cref="DateiGefunden"/> — ein neuer Lauf. Was er gemeldet hat, merkt er
 /// sich im Speicher; nach einem Neustart meldet er alles im Verzeichnis erneut — mit derselben Kennung aus dem Inhalt, das Backend verwirft, was schon
 /// gewirkt hat (Inbox; ihr Horizont begrenzt das, docs/04 §4.7). Ein unlesbares Verzeichnis heißt eine wachsende Pause (bis eine Minute); der nächste
 /// Scan holt alles nach.
 /// </summary>
-public sealed class Dateiwaechter(Dateiwaechterkonfig konfig) : IQuellart
+public sealed class Dateiwaechter(Dateiwaechterkonfig konfig) : IFunktion
 {
     private static readonly TimeSpan MaxPause = TimeSpan.FromMinutes(1);
 
     private readonly Gesehen _gesehen = new();
 
-    public async IAsyncEnumerable<DateiGefunden> Lausche([EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<DateiGefunden> Auf([EnumeratorCancellation] CancellationToken ct)
     {
         var scan = new DateiScan(konfig, _gesehen);
         using var weck = new SemaphoreSlim(0);

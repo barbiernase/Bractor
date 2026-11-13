@@ -15,9 +15,9 @@ public class WirkerIdTests
         WirkerId.FuerKnoten("linie1", "Aufbereitung.Vorschau").Should().Be("knoten:linie1/Aufbereitung.Vorschau");
         WirkerId.FuerProjektion("P").Should().Be("projektion:P");
         WirkerId.FuerAkteur("Disponent").Should().Be("akteur:Disponent");
-        WirkerId.FuerEingang("linie1", "Kamera").Should().Be("eingang:linie1/Kamera", "die Quelle einer App-Instanz");
-        WirkerId.Zerlege("eingang:Linienrechner/linie1", out var eArt, out var eRest).Should().BeTrue();
-        (eArt, eRest).Should().Be(("eingang", "Linienrechner/linie1"));
+        WirkerId.FuerEingang("linie1").Should().Be("eingang:linie1", "die Instanz einer Funktion ohne Eingang");
+        WirkerId.Zerlege("eingang:linie1", out var eArt, out var eRest).Should().BeTrue();
+        (eArt, eRest).Should().Be(("eingang", "linie1"));
         WirkerId.Zerlege("funktion:Bildeingang", out var art, out var rest).Should().BeTrue();
         (art, rest).Should().Be(("funktion", "Bildeingang"));
         WirkerId.Zerlege("rec:DateiErkannt", out _, out _).Should().BeFalse();

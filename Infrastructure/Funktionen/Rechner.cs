@@ -1,7 +1,7 @@
 namespace Infrastructure.Funktionen;
 
 /// <summary>
-/// Der RECHNER dieses Hosts (docs/04 §4.4, docs/06 §6.5: <c>--rechner</c> bzw. <c>CQRS_RECHNER</c>, ein Rechner des Backends): eine Instanz bzw. ein Eingang, der einen Rechner nennt, läuft nur auf ihm — eine
+/// Der RECHNER dieses Hosts (docs/04 §4.4, docs/06 §6.5: <c>--rechner</c> bzw. <c>CQRS_RECHNER</c>, ein Rechner des Backends): eine Instanz, die einen Rechner nennt, läuft nur auf ihm — eine
 /// Quelle an ihrer Steuerung, ein Modell auf seiner GPU. Ein Schreiber folgt so aus der Konfiguration; fällt der Rechner aus, zieht nichts um, die durablen Eingänge
 /// warten. Im Einzelknoten-Betrieb ist der eine Host der Rechner jeder Instanz.
 /// </summary>
@@ -19,8 +19,8 @@ public sealed record EigenerRechner(string? Name, bool Einzelknoten)
 
     /// <summary>
     /// Die Pflicht (Boot-Fehler): im Cluster nennt eine Instanz aus der Umgebung, die Zustand hat, ihren Rechner — sonst rechneten mehrere Hosts mit
-    /// eigenem Gedächtnis. <paramref name="mitZustand"/> sagt, ob eine Instanz Zustand hat. (Ein Eingang aus einer Quelle prüft seine Pflicht selbst,
-    /// <c>Eingaenge.Aus</c>.)
+    /// eigenem Gedächtnis. <paramref name="mitZustand"/> sagt, ob eine Instanz Zustand hat. (Eine Funktion ohne Eingang läuft im Rechnerdienst
+    /// ihres Rechners, <c>FunktionsInstanzen.Aus</c>.)
     /// </summary>
     public void Pruefe(GraphInstanzen instanzen, Func<GraphInstanz, bool> mitZustand)
     {

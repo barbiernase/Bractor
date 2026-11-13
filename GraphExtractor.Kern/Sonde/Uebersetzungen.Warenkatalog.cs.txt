@@ -3,7 +3,8 @@ using Warenkatalog.Import;
 using Sondenkatalog.Katalog;
 
 // SONDE — die Übersetzungen des Warenkatalogs (docs/04 §4.4): der Import an den Vorgang, seine ANTWORT in den Kopf des Zeilenimports,
-// Fortschritt und Bilanz an den Vorgang, jeder Artikel an seinen Stream — Guid ⇄ Id ausdrücklich, der Rest nach Namen.
+// Fortschritt und Bilanz an den Vorgang, jeder Artikel an seinen Stream — Guid ⇄ Id ausdrücklich, der Rest nach Namen; dazu die Meldungen des
+// Dateiwächters und des Webhooks in den Kopf der Dateiannahme.
 
 namespace Warenkatalog.Uebersetzungen;
 
@@ -32,4 +33,16 @@ public sealed class Bilanz_SchliesseImportAb_1(Bilanz source) : ITranslate<Bilan
 public sealed class Artikeldaten_LegeArtikelAn_1(Artikeldaten source) : ITranslate<Artikeldaten, LegeArtikelAn>
 {
     public LegeArtikelAn Translate() => new(AggregateId: new(source.Artikel), Nummer: source.Nummer, Bezeichnung: source.Bezeichnung, Preis: source.Preis);
+}
+
+/// <summary>Was der Dateiwächter der Ablage findet, gibt sie an die Dateiannahme — Feld für Feld.</summary>
+public sealed class DateiGefunden_NimmKatalogdateiAn_1(DateiGefunden source) : ITranslate<DateiGefunden, NimmKatalogdateiAn>
+{
+    public NimmKatalogdateiAn Translate() => new(Pfad: source.Pfad, RelativerPfad: source.RelativerPfad);
+}
+
+/// <summary>Was ein Lieferant per Webhook meldet (der Körper = der Pfad der Datei, die Kennung = ihr relativer Pfad), gibt sie an die Dateiannahme.</summary>
+public sealed class Aufruf_NimmKatalogdateiAn_1(Aufruf source) : ITranslate<Aufruf, NimmKatalogdateiAn>
+{
+    public NimmKatalogdateiAn Translate() => new(Pfad: source.Inhalt, RelativerPfad: source.Kennung);
 }

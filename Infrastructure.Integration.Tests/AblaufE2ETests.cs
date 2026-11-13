@@ -22,10 +22,10 @@ namespace Infrastructure.Integration.Tests;
 
 /// <summary>
 /// Ebene 2 — die ABLÄUFE der Beispieldomäne gegen echtes Marten/Consul: Aggregate entscheiden,
-/// Funktionen in Graphen tragen die Kanten, Fristen tragen die Zeit — ohne Dirigent. Der Bildeingang läuft über die Quelle einer Instanz der Kamera-App (sie
-/// setzt den Linienrechner um, der das Kamerasystem verkörpert) und die ganze Bildaufbereitung —
+/// Funktionen in Graphen tragen die Kanten, Fristen tragen die Zeit — ohne Dirigent. Der Bildeingang läuft über eine Instanz des Dateiwächters (eine Funktion ohne
+/// Eingang, für das Kamerasystem) und die ganze Bildaufbereitung —
 ///
-///   Datei im Verzeichnis ──Dateiwaechter (Quelle Kamera der App-Instanz, Zustand gesichert)──DateiGefunden──▶ Übersetzung der Akteur-Seite
+///   Datei im Verzeichnis ──Dateiwaechter (Instanz auf dem Linienrechner)──DateiGefunden──▶ Übersetzung
 ///     ──LiesBild (offener Eingang am Kopf, im Namen des KameraSystems)──▶ ƒ Einlesen ──▶ ƒ Verkleinern ──▶ ƒ Kontrast (OpenCV im Host) ──▶ ƒ Deuten
 ///     ──BildGedeutet──▶ Übersetzung der Domäne ──NimmBildAuf──▶ ImagePair („anlegen oder ergänzen“) ──ImagePairKomplett──▶ der Klassifizierer reagiert
 ///     (ein Client, der ihn verkörpert).
@@ -36,15 +36,15 @@ namespace Infrastructure.Integration.Tests;
 /// </summary>
 public class AblaufE2ETests
 {
-    /// <summary>Die App des Linienrechners (er verkörpert das Kamerasystem) und ihre Quelle, ein Dateiwächter (Domain.Akteure.KameraApp).</summary>
-    private const string KameraApp = "KameraApp", Quelle = "Kamera";
+    /// <summary>Die Funktion ohne Eingang des Kamerasystems: ein Dateiwächter des Frameworks.</summary>
+    private const string Dateiwaechter = "Dateiwaechter";
 
-    /// <summary>Der Rechner der Instanzen der Kamera-App (ihr Rechnerdienst läuft hier in-process).</summary>
+    /// <summary>Der Rechner der Dateiwächter-Instanzen (ihr Rechnerdienst läuft hier in-process).</summary>
     private const string Linienrechnername = "linien";
 
     /// <summary>
     /// Die Host-Verdrahtung wie Host.Grpc: Framework (samt Graphen und Uhr), Projektionen, je Graph eine Instanz und die Technik mit den Werten ihrer
-    /// Knoten. Quellen laufen nicht hier, sondern im Rechnerdienst (<see cref="Lauf"/>).
+    /// Knoten. Die Instanzen der Funktionen ohne Eingang laufen nicht hier, sondern im Rechnerdienst (<see cref="Lauf"/>).
     /// </summary>
     private static void Verdrahte(IServiceCollection s, string ausgabe, string cluster, bool grpc)
     {
@@ -71,14 +71,14 @@ public class AblaufE2ETests
     }
 
     /// <summary>
-    /// Ein Host mit gRPC (wie Host.Grpc) und daneben der Lauf der Quellen des Rechnerdiensts (in-process, über die Leitung wie Host.Rechner): je Verzeichnis
-    /// eine Instanz der Kamera-App, ihre Quelle ein Dateiwächter. Ein Neustart des Rechnerdiensts ist ein neuer Lauf.
+    /// Ein Host mit gRPC (wie Host.Grpc) und daneben der Lauf des Rechnerdiensts (in-process, über die Leitung wie Host.Rechner): je Verzeichnis eine
+    /// Instanz des Dateiwächters. Ein Neustart des Rechnerdiensts ist ein neuer Lauf.
     /// </summary>
     private sealed class Lauf : IAsyncDisposable
     {
         public required WebApplication Host { get; init; }
         public required int Port { get; init; }
-        public Client.Infrastructure.Quellen.Quellenlauf? Quellen { get; private set; }
+        public Client.Infrastructure.Instanzen.Instanzenlauf? Quellen { get; private set; }
         private CancellationTokenSource? _ende;
         private Task? _quellen;
         private ServiceProvider? _dienste;
@@ -99,19 +99,18 @@ public class AblaufE2ETests
             return lauf;
         }
 
-        /// <summary>Startet den Lauf der Quellen (neu: ein Neustart des Rechnerdiensts — die Quellarten beginnen ohne Gedächtnis).</summary>
+        /// <summary>Startet den Lauf der Instanzen (neu: ein Neustart des Rechnerdiensts — die Dateiwächter beginnen ohne Gedächtnis).</summary>
         public void StarteQuellen(params (string Name, string Pfad)[] linien)
         {
             var eingaenge = Eingaenge(linien);
             _dienste = new ServiceCollection().AddLogging().BindeTechnik(GraphInstanzen.Keine, eingaenge).BuildServiceProvider();
             var a = Infrastructure.Komposition.Anwendung.Aktuell;
             _ende = new CancellationTokenSource();
-            Quellen = new Client.Infrastructure.Quellen.Quellenlauf(eingaenge, linien.ToDictionary(l => l.Name, l => Kamera(l.Pfad)), a.Akteure.AppVertraege,
-                _dienste, a.Nutzlast!, antwortfrist: TimeSpan.FromSeconds(2));
+            Quellen = new Client.Infrastructure.Instanzen.Instanzenlauf(eingaenge, _dienste, a.Nutzlast!, antwortfrist: TimeSpan.FromSeconds(2));
             _quellen = Quellen.LaufeAsync($"http://127.0.0.1:{Port}", _ende.Token);
         }
 
-        /// <summary>Hält den Lauf der Quellen an (der Rechnerdienst fällt aus).</summary>
+        /// <summary>Hält den Lauf der Instanzen an (der Rechnerdienst fällt aus).</summary>
         public async Task StoppeQuellenAsync()
         {
             if (_ende is null) return;
@@ -130,26 +129,25 @@ public class AblaufE2ETests
     }
 
     /// <summary>
-    /// Die Instanzen der Kamera-App (<c>KameraApp([Uebersetzt&lt;…&gt;] Dateiwaechter Kamera) : IApp&lt;Linienrechner&gt;</c>), geprüft wie im Rechnerdienst
-    /// (<see cref="Infrastructure.Quellen.Eingaenge.Aus"/>): je Verzeichnis eine Instanz auf dem Rechner <see cref="Linienrechnername"/>, ihre Quelle
-    /// ein Dateiwächter für das Kamerasystem.
+    /// Die Dateiwächter-Instanzen, geprüft wie im Rechnerdienst (<see cref="FunktionsInstanzen.Aus"/>): je Verzeichnis eine Instanz auf dem Rechner
+    /// <see cref="Linienrechnername"/>; ohne Tor gibt das Kamerasystem hinein (es darf, was die Übersetzung macht).
     /// </summary>
-    private static Infrastructure.Quellen.Eingaenge Eingaenge(params (string Name, string Pfad)[] linien)
+    private static FunktionsInstanzen Eingaenge(params (string Name, string Pfad)[] linien)
     {
-        if (linien.Length == 0) return Infrastructure.Quellen.Eingaenge.Keine;
+        if (linien.Length == 0) return FunktionsInstanzen.Keine;
         var a = Infrastructure.Komposition.Anwendung.Aktuell;
-        return Infrastructure.Quellen.Eingaenge.Aus(linien.ToDictionary(l => l.Name, l => Kamera(l.Pfad)), a.Akteure.AppVertraege, a.Funktionen.Bausteine,
+        return FunktionsInstanzen.Aus(linien.ToDictionary(l => l.Name, l => Kamera(l.Pfad)), a.Funktionen.Bausteine,
             new Uebersetzungen(a.Funktionen.Uebersetzungen), a.Akteure.Rechte, tokens: null);
     }
 
-    /// <summary>Eine Instanz der Kamera-App, ihr Dateiwächter auf <paramref name="pfad"/> (*.tiff, schnell: Scan alle 200 ms, fertig nach 300 ms Ruhe).</summary>
-    private static AppInstanzKonfig Kamera(string pfad) => new()
+    /// <summary>Eine Dateiwächter-Instanz auf <paramref name="pfad"/> (*.tiff, schnell: Scan alle 200 ms, fertig nach 300 ms Ruhe).</summary>
+    private static FunktionsInstanzKonfig Kamera(string pfad) => new()
     {
-        App = KameraApp, Rechner = Linienrechnername,
-        Quellen = { [Quelle] = new QuelleKonfig { Werte = { ["Pfad"] = pfad, ["Muster:0"] = "*.tiff", ["Intervall"] = "00:00:00.200", ["Fenster"] = "00:00:00.300" } } },
+        Funktion = Dateiwaechter, Rechner = Linienrechnername,
+        Werte = { ["Pfad"] = pfad, ["Muster:0"] = "*.tiff", ["Intervall"] = "00:00:00.200", ["Fenster"] = "00:00:00.300" },
     };
 
-    /// <summary>Ein Instanzname je Lauf: der Zustand einer Quelle bleibt in der geteilten DB über den Test hinaus.</summary>
+    /// <summary>Ein Instanzname je Lauf: was eine Instanz hinterlässt, bleibt in der geteilten DB über den Test hinaus.</summary>
     private static string Linie(string name) => name + "-" + Guid.NewGuid().ToString("N")[..6];
 
     /// <summary>Ein echtes, kleines TIFF (OpenCV liest es) — geschrieben in <paramref name="verzeichnis"/>; Name und Pfad.</summary>
@@ -197,20 +195,20 @@ public class AblaufE2ETests
             bilder.Single(b => b.Version == BildVersion.Dc0).Meta.HoehePixel.Should().Be(Bildverkleinerung.VorschauHoehe);
 
             // Spur: den Command gab die Übersetzung der Domäne aus dem Ausgang der Bildaufbereitung; seine Ursache ist das Element des Eingangs (Eingang
-            //   und Kennung der Datei, Version 0) — was eine Quelle meldet, steht nie im Log.
+            //   und Kennung der Datei, Version 0) — was eine Instanz meldet, steht nie im Log.
             var bildEnv = stream.First(e => e.Payload is BildVerfuegbar);
             bildEnv.Wirker.Should().Be("decide:ImagePair/NimmBildAuf");
             bildEnv.Ueber.Should().Be(WirkerId.FuerUebersetzung("BildGedeutet_NimmBildAuf_1"),
                 "der Absender des Commands ist die Übersetzung, die ihn aus BildGedeutet machte (W9)");
-            bildEnv.UserId.Should().Be("KameraSystem", "die Kette trägt den Akteur ihres Auslösers — der Quelle (über die Leitung wie eine App)");
+            bildEnv.UserId.Should().Be("KameraSystem", "die Kette trägt den Akteur ihres Auslösers — der Instanz (über die Leitung wie eine App)");
             Spur.ZerlegeUrsache(bildEnv.Ursache, out var quelle, out var version).Should().BeTrue();
             Guid Element((string Name, string Pfad) d)
             {
                 var fi = new FileInfo(d.Pfad);
-                return Kettenvertrag.Element(linie + "/" + Quelle, new DateiGefunden(d.Name, d.Pfad, d.Name, fi.Length,
+                return Kettenvertrag.Element(linie, new DateiGefunden(d.Name, d.Pfad, d.Name, fi.Length,
                     new DateTimeOffset(fi.LastWriteTimeUtc, TimeSpan.Zero), default));
             }
-            new[] { Element(dc0), Element(dc2) }.Should().Contain(quelle, "die Ursache ist das Element der Quelle — aus Instanz, Quelle und Kennung der Datei");
+            new[] { Element(dc0), Element(dc2) }.Should().Contain(quelle, "die Ursache ist das Element der Instanz — aus Instanz und Kennung der Datei");
             version.Should().Be(0);
         }
         finally
@@ -373,7 +371,7 @@ public class AblaufE2ETests
     }
 
     /// <summary>
-    /// P1 (docs/04 §4.7, docs/10 E18): der Dateiwächter des Katalogs als Quelle einer Instanz der Kamera-App gegen ein Temp-Verzeichnis — eine
+    /// P1 (docs/04 §4.7, docs/10 E18): der Dateiwächter des Katalogs als Instanz einer Funktion ohne Eingang gegen ein Temp-Verzeichnis — eine
     /// Datei führt in genau einem Lauf bis BildVerfuegbar. Nach einem Neustart des Rechnerdiensts meldet der Wächter sie erneut (er merkt sich nichts über
     /// den Lauf hinaus) — mit derselben Kennung aus dem Inhalt: dieselben Ids, das Backend verwirft die Wiederholung, sie wirkt nicht noch einmal.
     /// </summary>
@@ -399,7 +397,7 @@ public class AblaufE2ETests
             // Der Rechnerdienst fällt aus und kommt wieder: der neue Wächter meldet die Datei erneut.
             await lauf.StoppeQuellenAsync();
             lauf.StarteQuellen((linie, eingangsOrdner));
-            await Warte(() => Task.FromResult(lauf.Quellen!.Laeufer.TryGetValue(linie + "/" + Quelle, out var l) && l.Hineingegeben >= 1),
+            await Warte(() => Task.FromResult(lauf.Quellen!.Laeufer.TryGetValue(linie, out var l) && l.Hineingegeben >= 1),
                 TimeSpan.FromSeconds(30), "Nach dem Neustart hat der Wächter die Datei nicht erneut gemeldet.");
             await Task.Delay(TimeSpan.FromSeconds(5));   // was eine zweite Kette noch täte
             var stream = await es.ReadStreamAsync(paar, 0, default);
@@ -437,7 +435,7 @@ public class AblaufE2ETests
             var es = lauf.Host.Services.GetRequiredService<IEventStoreRepository>();
             await Warte(async () => (await es.ReadStreamAsync(paar, 0, default)).Any(e => e.Payload is ImagePairKomplett), TimeSpan.FromSeconds(60),
                 "Das Paar wurde nicht komplett — je Linie ein Wächter, je Datei ein Lauf.");
-            lauf.Quellen!.Laeufer.Keys.Should().BeEquivalentTo([n1 + "/" + Quelle, n2 + "/" + Quelle], "je Verzeichnis eine Instanz derselben App");
+            lauf.Quellen!.Laeufer.Keys.Should().BeEquivalentTo([n1, n2], "je Verzeichnis eine Instanz derselben Funktion");
             lauf.Quellen.Laeufer.Values.Should().OnlyContain(l => l.Hineingegeben == 1, "jede Instanz gab ihre Datei hinein");
         }
         finally

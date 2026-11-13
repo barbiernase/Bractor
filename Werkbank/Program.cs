@@ -209,8 +209,8 @@ app.MapPost("/api/werkbank/instanz/{umgebung}/{instanz}", async (string umgebung
         Werkbank.Server.Instanzen.Text(inhalt), ct)));
 app.MapDelete("/api/werkbank/instanz/{umgebung}/{instanz}", async (string umgebung, string instanz, CancellationToken ct) =>
     GestenErgebnis(await werkbank.Gesten.DateiAsync($"Instanz {umgebung}/{instanz} entfernt", instanzen.RelativeDatei(umgebung, instanz), null, ct)));
-// ── APP-INSTANZEN (docs/10 E18): je Umgebung apps/<instanz>.json — welche App auf welchem Rechner unter welchem Port läuft, Token, Start und
-//    je Quelle ihre Werte; lesen, schreiben und entfernen als Geste (Spalte Rechner der Fläche). Ihr Formular je Quelle kommt aus der Quellart.
+// ── APP-INSTANZEN (docs/10 E18): je Umgebung apps/<instanz>.json — welche App auf welchem Rechner unter welchem Port läuft, Token und Start;
+//    lesen, schreiben und entfernen als Geste (Spalte Rechner der Fläche).
 app.MapGet("/api/werkbank/apps/{umgebung}", (string umgebung) =>
     Results.Content(instanzen.Liste(umgebung, Abstractions.Projektstruktur.AppsOrdner).ToJsonString(), "application/json"));
 app.MapPost("/api/werkbank/app/{umgebung}/{instanz}", async (string umgebung, string instanz, System.Text.Json.Nodes.JsonObject inhalt, CancellationToken ct) =>
@@ -218,7 +218,7 @@ app.MapPost("/api/werkbank/app/{umgebung}/{instanz}", async (string umgebung, st
     string datei;
     try { datei = instanzen.RelativeDatei(umgebung, instanz, Abstractions.Projektstruktur.AppsOrdner); }
     catch (ArgumentException e) { return Results.Json(new { ok = false, fehler = e.Message }); }
-    // Die Felder in ihrer festen Reihenfolge (App, Rechner, Port, Token, Start, Dateien, Quellen) — die Datei bleibt lesbar, wie auch immer sie entstand.
+    // Die Felder in ihrer festen Reihenfolge (App, Rechner, Port, Token, Start, Dateien) — die Datei bleibt lesbar, wie auch immer sie entstand.
     var geordnet = new System.Text.Json.Nodes.JsonObject(inhalt.OrderBy(kv => Abstractions.AppInstanzKonfig.Felder.ToList().IndexOf(kv.Key) is var i && i < 0 ? int.MaxValue : i)
         .Select(kv => KeyValuePair.Create(kv.Key, kv.Value?.DeepClone())));
     var a = await werkbank.Gesten.DateiAsync($"App-Instanz {umgebung}/{instanz}", datei, Werkbank.Server.Instanzen.Text(geordnet), ct);
@@ -232,10 +232,34 @@ app.MapDelete("/api/werkbank/app/{umgebung}/{instanz}", async (string umgebung, 
     if (a.Ok) werkbank.Fortschritt.Melde("umgebung", new { name = umgebung });
     return GestenErgebnis(a);
 });
-app.MapGet("/api/werkbank/quelleschema", async (string art, CancellationToken ct) =>
+// ── INSTANZEN DER FUNKTIONEN OHNE EINGANG (docs/04 §4.7): je Umgebung funktionen/<instanz>.json — welche Funktion auf welchem Rechner mit welchem
+//    Token und welchen Werten läuft; lesen, schreiben und entfernen als Geste (Spalte Rechner der Fläche). Ihr Formular kommt aus der Funktion.
+app.MapGet("/api/werkbank/funktionen/{umgebung}", (string umgebung) =>
+    Results.Content(instanzen.Liste(umgebung, Abstractions.Projektstruktur.FunktionenOrdner).ToJsonString(), "application/json"));
+app.MapPost("/api/werkbank/funktion/{umgebung}/{instanz}", async (string umgebung, string instanz, System.Text.Json.Nodes.JsonObject inhalt, CancellationToken ct) =>
+{
+    string datei;
+    try { datei = instanzen.RelativeDatei(umgebung, instanz, Abstractions.Projektstruktur.FunktionenOrdner); }
+    catch (ArgumentException e) { return Results.Json(new { ok = false, fehler = e.Message }); }
+    // Die Rahmenfelder in ihrer festen Reihenfolge (Funktion, Rechner, Token, Port, Technik), danach die Werte — die Datei bleibt lesbar.
+    var geordnet = new System.Text.Json.Nodes.JsonObject(inhalt
+        .OrderBy(kv => Abstractions.FunktionsInstanzKonfig.Rahmenfelder.ToList().IndexOf(kv.Key) is var i && i < 0 ? int.MaxValue : i)
+        .Select(kv => KeyValuePair.Create(kv.Key, kv.Value?.DeepClone())));
+    var a = await werkbank.Gesten.DateiAsync($"Funktions-Instanz {umgebung}/{instanz}", datei, Werkbank.Server.Instanzen.Text(geordnet), ct);
+    if (a.Ok) werkbank.Fortschritt.Melde("umgebung", new { name = umgebung });
+    return GestenErgebnis(a);
+});
+app.MapDelete("/api/werkbank/funktion/{umgebung}/{instanz}", async (string umgebung, string instanz, CancellationToken ct) =>
+{
+    var a = await werkbank.Gesten.DateiAsync($"Funktions-Instanz {umgebung}/{instanz} entfernt",
+        instanzen.RelativeDatei(umgebung, instanz, Abstractions.Projektstruktur.FunktionenOrdner), null, ct);
+    if (a.Ok) werkbank.Fortschritt.Melde("umgebung", new { name = umgebung });
+    return GestenErgebnis(a);
+});
+app.MapGet("/api/werkbank/funktionsschema", async (string funktion, CancellationToken ct) =>
 {
     await werkbank.Arbeitsbereich.LiesAsync(ct);
-    try { return Results.Content(Werkbank.Server.Instanzen.QuelleSchema(werkbank.Arbeitsbereich.Board!, art).ToJsonString(), "application/json"); }
+    try { return Results.Content(Werkbank.Server.Instanzen.FunktionsSchema(werkbank.Arbeitsbereich.Board!, funktion).ToJsonString(), "application/json"); }
     catch (ArgumentException e) { return Results.Json(new { fehler = e.Message }); }
 });
 app.MapGet("/api/werkbank/instanzschema", async (string graph, CancellationToken ct) =>
@@ -337,15 +361,15 @@ app.MapMethods("/api/werkbank/eingang/{**pfad}", ["GET", "POST"], async (HttpCon
     var (status, antwort) = await durchspielen.EingangAsync(ctx.Request.Method, pfad, ctx.Request.Headers["akteur-token"].FirstOrDefault(), inhalt, ct);
     return Results.Content(antwort, "application/json", System.Text.Encoding.UTF8, status);
 });
-// Eine Quelle einer App-Instanz (apps/<instanz>.json, Quellen:<quelle>): der Pfad ihres Dateiwächters, eine Datei hineinlegen.
+// Eine Dateiwächter-Instanz (funktionen/<instanz>.json): der Pfad, den sie beobachtet, eine Datei hineinlegen.
 //   (Eigener Präfix „eingaenge“ — unter „eingang/“ liegt der JSON-Eingang des Hosts.)
-app.MapGet("/api/werkbank/eingaenge/{instanz}/{quelle}", (string instanz, string quelle) =>
-    Results.Json(new { instanz, quelle, umgebung = werkbank.Aktiv, pfad = durchspielen.EingangsPfad(instanz, quelle) }));
-app.MapPost("/api/werkbank/eingaenge/{instanz}/{quelle}/datei", async (HttpContext ctx, string instanz, string quelle, string name, CancellationToken ct) =>
+app.MapGet("/api/werkbank/eingaenge/{instanz}", (string instanz) =>
+    Results.Json(new { instanz, umgebung = werkbank.Aktiv, pfad = durchspielen.EingangsPfad(instanz) }));
+app.MapPost("/api/werkbank/eingaenge/{instanz}/datei", async (HttpContext ctx, string instanz, string name, CancellationToken ct) =>
 {
     // Bilder dürfen groß sein (TIFF) — die Grenze von Kestrel (30 MB) gilt hier nicht.
     if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } grenze) grenze.MaxRequestBodySize = null;
-    try { return Results.Json(await durchspielen.LegeAbAsync(instanz, quelle, name, ctx.Request.Body, ct)); }
+    try { return Results.Json(await durchspielen.LegeAbAsync(instanz, name, ctx.Request.Body, ct)); }
     catch (Exception e) when (e is not OperationCanceledException) { return Results.Json(new { ok = false, fehler = e.Message }); }
 });
 app.MapPost("/api/werkbank/uhr/vor", async (string um) =>

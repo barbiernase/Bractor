@@ -61,7 +61,8 @@ static class Projektstruktur
         /// bei der Schreibseite, denn der Decider sieht die Leseseite nicht. Eine Query an einen Reader ist <see cref="Query"/>.</summary>
         AggregatQuery, AggregatAntwort,
         ReadModel, Query, Antwort, StoreBuendel, StoreFaehigkeit, Projektion, Reader,
-        /// <summary>Eine Funktion (Klasse mit <c>IFunktion</c>, Baustein-Form, <c>Auf</c>): sie läuft im Host — je Funktion eine eigene Datei.</summary>
+        /// <summary>Eine Funktion (Klasse mit <c>IFunktion</c>, Baustein-Form, <c>Auf</c>): ein Knoten eines Graphen oder, ohne Eingang, eine Instanz auf
+        /// einem Rechner — je Funktion eine eigene Datei.</summary>
         Funktion,
         Konfig,
         /// <summary>Ein Command ohne Ziel, den kein <c>Decide</c> abgibt: im Katalog (Knoten geben ihn einander) oder bei der Schreibseite (die
@@ -81,13 +82,8 @@ static class Projektstruktur
         /// <summary>Ein Akteur (<c>record … : IAkteur</c>) bzw. ein Client (<c>record … : IClient</c>) bzw. eine App (<c>record … : IApp&lt;TClient&gt;</c>):
         /// beim Rand, in <c>Akteure.cs</c>, <c>Clients.cs</c> bzw. <c>Apps.cs</c>.</summary>
         Akteur, Client, App,
-        /// <summary>Eine Quellart (Klasse mit <c>IQuellart</c> und <c>Lausche</c>, oder eine Annahme <c>IAnnahme&lt;Aufruf&gt;</c>, docs/04 §4.7): im Katalog, je Quellart eine eigene Datei — nie ein Knoten.</summary>
-        Quellart,
-        /// <summary>Eine Meldung einer Quellart (<c>record … : IMeldung</c>): im Katalog, in <c>Meldungen.cs</c>.</summary>
+        /// <summary>Was eine Funktion ohne Eingang ausgibt (<c>record … : IMeldung</c>, docs/04 §4.7): im Katalog, in <c>Meldungen.cs</c>.</summary>
         Meldung,
-        /// <summary>Die Übersetzung der Akteur-Seite (<c>ITranslate&lt;TMeldung, TZiel&gt;</c> mit einer Meldung als Quelle): wie ein Akteur aus dem, was
-        /// eine Quellart meldet, eine Nachricht macht, die er darf — bei den Akteuren, in <c>Uebersetzungen.cs</c>.</summary>
-        Verwirklichung,
         StoreImplementierung,
         /// <summary>Kein Rollen-Marker: liegt im Bereichs-Ordner seines Projekts, in eigener Datei oder einer Sammeldatei des Projekts.</summary>
         Hilfscode,
@@ -97,8 +93,8 @@ static class Projektstruktur
     public const string StandardWurzel = "Domain";
 
     /// <summary>Der Ordner der Umgebungen (relativ zur Solution, docs/07 §7.2, Leitsatz W7): je Umgebung ein Ordner <c>&lt;name&gt;</c> mit
-    /// <see cref="UmgebungsDatei"/>, dem Ordner <see cref="GraphenOrdner"/> (je Instanz eines Graphen eine Datei) und dem Ordner <see cref="AppsOrdner"/>
-    /// (je Instanz einer App eine Datei).</summary>
+    /// <see cref="UmgebungsDatei"/>, dem Ordner <see cref="GraphenOrdner"/> (je Instanz eines Graphen eine Datei), dem Ordner <see cref="FunktionenOrdner"/>
+    /// (je Instanz einer Funktion ohne Eingang eine Datei) und dem Ordner <see cref="AppsOrdner"/> (je Instanz einer App eine Datei).</summary>
     public const string UmgebungsOrdner = "umgebungen";
 
     /// <summary>Die Datei einer Umgebung in ihrem Ordner.</summary>
@@ -110,10 +106,15 @@ static class Projektstruktur
     /// <summary>Der Ordner der App-Instanzen in einer Umgebung: je Instanz <c>&lt;instanz&gt;.json</c> — welche App wo läuft (Rechner, Port).</summary>
     public const string AppsOrdner = "apps";
 
+    /// <summary>Der Ordner der Instanzen von Funktionen ohne Eingang in einer Umgebung: je Instanz <c>&lt;instanz&gt;.json</c> — welche Funktion auf welchem
+    /// Rechner mit welchem Token und welchen Werten läuft.</summary>
+    public const string FunktionenOrdner = "funktionen";
+
     /// <summary>Das Projekt, dessen Host die Werkbank baut und startet (⟳).</summary>
     public const string ServerHost = "Host.Grpc";
 
-    /// <summary>Das Projekt des Rechnerdiensts (je Rechner ein Prozess, der die Quellen seiner App-Instanzen trägt) — die Werkbank baut und startet es mit ⟳.</summary>
+    /// <summary>Das Projekt des Rechnerdiensts (je Rechner ein Prozess, der die Instanzen der Funktionen ohne Eingang auf ihm trägt) — die Werkbank baut und
+    /// startet es mit ⟳.</summary>
     public const string RechnerHost = "Host.Rechner";
 
     /// <summary>Wohin der Codegen die STJ-Kontexte schreibt: der Ordner Serialization der Komposition (relativ zur Solution).</summary>
@@ -157,7 +158,7 @@ static class Projektstruktur
         new Eintrag(Rolle.Uebersetzungen, ".Uebersetzungen", true, new[] { Rolle.Schreibseite },
             new[] { "Uebersetzungen.cs" }),
         new Eintrag(Rolle.Akteure, ".Akteure", false, new[] { Rolle.Schreibseite, Rolle.Leseseite, Rolle.Uebersetzungen },
-            new[] { "Akteure.cs", "Clients.cs", "Apps.cs", "Uebersetzungen.cs" }),
+            new[] { "Akteure.cs", "Clients.cs", "Apps.cs" }),
         new Eintrag(Rolle.Speicher, ".Infrastructure", true, new[] { Rolle.Schreibseite, Rolle.Leseseite },
             new string[0]),
         new Eintrag(Rolle.Leitung, ".Leitung", false, new[] { Rolle.Schreibseite, Rolle.Leseseite, Rolle.Uebersetzungen },
@@ -176,7 +177,7 @@ static class Projektstruktur
         new[] { "Commands.cs", "Events.cs", "ValueObjects.cs", "Enums.cs", "Graphen.cs", "Konfigs.cs" });
 
     /// <summary>Was ein Projekt außer Abstractions (und anderen Katalogen) referenzieren darf, wenn es ein Katalog ist: das Framework (<c>Core</c>
-    /// mit den Quellen des Framework-Katalogs).</summary>
+    /// mit den Funktionen des Framework-Katalogs).</summary>
     public static readonly IReadOnlyList<string> KatalogDarfReferenzieren = new[] { "Abstractions", "Core" };
 
     /// <summary>
@@ -278,9 +279,9 @@ static class Projektstruktur
             case Primitive.Funktion: case Primitive.Graph:
             case Primitive.Konfig: case Primitive.Technik:
                 return new[] { Rolle.Katalog };
-            case Primitive.Akteur: case Primitive.Client: case Primitive.App: case Primitive.Verwirklichung:
+            case Primitive.Akteur: case Primitive.Client: case Primitive.App:
                 return new[] { Rolle.Akteure };
-            case Primitive.Quellart: case Primitive.Meldung:
+            case Primitive.Meldung:
                 return new[] { Rolle.Katalog };
             case Primitive.StoreImplementierung:
                 return new[] { Rolle.Speicher };
@@ -299,7 +300,7 @@ static class Projektstruktur
             case Primitive.Command: case Primitive.KnotenCommand: return "Commands.cs";
             case Primitive.Event: case Primitive.Hinweis: return "Events.cs";
             case Primitive.Graph: return "Graphen.cs";
-            case Primitive.Uebersetzung: case Primitive.Verwirklichung: return "Uebersetzungen.cs";
+            case Primitive.Uebersetzung: return "Uebersetzungen.cs";
             case Primitive.Meldung: return "Meldungen.cs";
             case Primitive.Wertobjekt: return "ValueObjects.cs";
             case Primitive.Enum: return "Enums.cs";
@@ -412,9 +413,7 @@ static class Projektstruktur
             case Primitive.Akteur: return "ein Akteur";
             case Primitive.Client: return "ein Client";
             case Primitive.App: return "eine App";
-            case Primitive.Quellart: return "eine Quellart";
             case Primitive.Meldung: return "eine Meldung";
-            case Primitive.Verwirklichung: return "eine Übersetzung der Akteur-Seite";
             case Primitive.StoreImplementierung: return "eine Store-Implementierung";
             default: return "Hilfscode";
         }

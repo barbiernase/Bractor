@@ -5,7 +5,6 @@ using Cqrs.Leitung;
 using Infrastructure.Akteure;
 using Infrastructure.Funktionen;
 using Infrastructure.Komposition;
-using Infrastructure.Quellen;
 using Infrastructure.Umgebung;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -15,68 +14,66 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace Client.Infrastructure.Quellen;
+namespace Client.Infrastructure.Instanzen;
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// DER RECHNERDIENST (docs/10 E18): ein Prozess des Frameworks je Rechner (Host.Rechner, `--umgebung <u> --rechner <r>`).
-// Er nimmt aus der Umgebung die App-Instanzen seines Rechners und trägt ihre Quellen: je lauschender Quelle ein Läufer, je annehmender eine Annahme auf
-// dem Port der Instanz. Hineingegeben wird über die LEITUNG wie von jeder App — mit dem Token der Instanz, mit abgeleiteten Ids, bis zur Quittung; auch
-// auf einem Rechner des Backends. Kein Marten, kein Cluster: was die Quelle meldet, steht nicht im Log, und das Framework sichert für sie nichts.
+// DER RECHNERDIENST (docs/04 §4.7, docs/06 §6.5): ein Prozess des Frameworks je Rechner (Host.Rechner, `--umgebung <u> --rechner <r>`).
+// Er nimmt aus der Umgebung die Instanzen der Funktionen ohne Eingang auf seinem Rechner und lässt sie laufen: je rechnender Instanz ein Läufer, je
+// annehmender eine Annahme auf dem Port der Instanz. Hineingegeben wird über die LEITUNG wie von jeder App — mit dem Token der Instanz, mit abgeleiteten
+// Ids, bis zur Quittung; auch auf einem Rechner des Backends. Kein Marten, kein Cluster: was eine Instanz meldet, steht nicht im Log, und das Framework
+// sichert für sie nichts.
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 
 /// <summary>
-/// Der LAUF der Quellen eines Rechners (in-process prüfbar): je App-Instanz mit Quellen eine Verbindung (Token der Instanz, Handshake mit dem Vertrag ihrer
-/// App), darauf je lauschender Quelle ein <see cref="QuellLaeufer"/> und je annehmender die <see cref="Annahmen"/>. Bricht die Verbindung ab, enden die
-/// Läufer der Instanz, sie verbindet neu und beginnt von vorn — was erneut gemeldet wird, verwirft das Backend.
+/// Der LAUF der Instanzen eines Rechners (in-process prüfbar): je Instanz eine Verbindung (ihr Token, ohne App-Vertrag — befugt ist, was die Akteure des
+/// Tokens dürfen), darauf ein <see cref="Laeufer"/> bzw. die <see cref="Annahmen"/>. Bricht die Verbindung ab, endet der Läufer, die Instanz verbindet neu
+/// und beginnt von vorn — was erneut gemeldet wird, verwirft das Backend.
 /// </summary>
-public sealed class Quellenlauf(Eingaenge eingaenge, IReadOnlyDictionary<string, AppInstanzKonfig> apps, IReadOnlyDictionary<string, ClientVertrag> appVertraege,
-    IServiceProvider dienste, INutzlastTabelle nutzlast, Annahmen? annahmen = null, ILoggerFactory? logs = null, TimeSpan? antwortfrist = null)
+public sealed class Instanzenlauf(FunktionsInstanzen instanzen, IServiceProvider dienste, INutzlastTabelle nutzlast, Annahmen? annahmen = null,
+    ILoggerFactory? logs = null, TimeSpan? antwortfrist = null)
 {
     /// <summary>So lange wartet eine Instanz, bevor sie nach einer Unterbrechung neu verbindet.</summary>
     public static readonly TimeSpan Pause = TimeSpan.FromSeconds(1);
 
-    private readonly ILogger? _logger = logs?.CreateLogger("Quellen");
+    private readonly ILogger? _logger = logs?.CreateLogger("Instanzen");
 
-    /// <summary>Die Läufer der laufenden Verbindungen (Ort → Läufer) — für Prüfstände und das Log.</summary>
-    public IReadOnlyDictionary<string, QuellLaeufer> Laeufer => _laeufer;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, QuellLaeufer> _laeufer = new(StringComparer.Ordinal);
+    /// <summary>Die Läufer der laufenden Verbindungen (Instanz → Läufer) — für Prüfstände und das Log.</summary>
+    public IReadOnlyDictionary<string, Laeufer> Laeufer => _laeufer;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Laeufer> _laeufer = new(StringComparer.Ordinal);
 
-    /// <summary>Läuft, bis <paramref name="ct"/> endet: je Instanz mit Quellen eine Verbindung zu <paramref name="adresse"/> (gRPC des Backends).</summary>
-    public Task LaufeAsync(string adresse, CancellationToken ct) =>
-        Task.WhenAll(eingaenge.Alle.GroupBy(e => e.Instanz).Select(g => InstanzAsync(g.Key, g.ToList(), adresse, ct)));
+    /// <summary>Läuft, bis <paramref name="ct"/> endet: je Instanz eine Verbindung zu <paramref name="adresse"/> (gRPC des Backends).</summary>
+    public Task LaufeAsync(string adresse, CancellationToken ct) => Task.WhenAll(instanzen.Alle.Select(i => InstanzAsync(i, adresse, ct)));
 
-    private async Task InstanzAsync(string instanz, List<EingangPlan> plaene, string adresse, CancellationToken ct)
+    private async Task InstanzAsync(FunktionsInstanz plan, string adresse, CancellationToken ct)
     {
-        var a = apps[instanz];
-        var vertrag = appVertraege[a.App];
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                await using var proxy = new GrpcProxy(nutzlast) { AkteurToken = a.Token is { Length: > 0 } t ? t : null };
-                await proxy.ConnectAsync(adresse, vertrag.Name, vertrag.Hash, ct);
-                _logger?.LogInformation("[Quellen] {Instanz} ({App}) verbunden mit {Adresse}: {Quellen}", instanz, a.App, adresse,
-                    string.Join(", ", plaene.Select(p => p.Name + " (" + p.Art.Name + ")")));
+                await using var proxy = new GrpcProxy(nutzlast) { AkteurToken = plan.Token is { Length: > 0 } t ? t : null };
+                await proxy.ConnectAsync(adresse, null, null, ct);
+                _logger?.LogInformation("[Instanzen] {Instanz} ({Funktion} für {Akteur}) verbunden mit {Adresse}", plan.Name, plan.Art.Name, plan.Akteur, adresse);
                 await using var abgabe = new Abgabe(proxy, antwortfrist, _logger);
-                annahmen?.Setze(instanz, p => new Hineingabe(p, abgabe, _logger));
+                annahmen?.Setze(plan.Name, p => new Hineingabe(p, abgabe, _logger));
                 using var lauf = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                var laeufe = plaene.Where(p => !p.Annahme).Select(p =>
+                Task laeuft = Task.CompletedTask;
+                if (!plan.Annahme)
                 {
-                    var l = new QuellLaeufer(p, dienste, new Hineingabe(p, abgabe, _logger), _logger);
-                    _laeufer[p.Ort] = l;
-                    return l.LaufeAsync(lauf.Token);
-                }).ToList();
+                    var l = new Laeufer(plan, dienste, new Hineingabe(plan, abgabe, _logger), _logger);
+                    _laeufer[plan.Ort] = l;
+                    laeuft = l.LaufeAsync(lauf.Token);
+                }
                 while (!ct.IsCancellationRequested && proxy.IsConnected)
                     try { await Task.Delay(Pause, ct); } catch (OperationCanceledException) { }
-                annahmen?.Setze(instanz, null);
+                annahmen?.Setze(plan.Name, null);
                 await lauf.CancelAsync();
-                await Task.WhenAll(laeufe);
-                if (!ct.IsCancellationRequested) _logger?.LogWarning("[Quellen] {Instanz}: Verbindung unterbrochen — neu verbinden", instanz);
+                await laeuft;
+                if (!ct.IsCancellationRequested) _logger?.LogWarning("[Instanzen] {Instanz}: Verbindung unterbrochen — neu verbinden", plan.Name);
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
-                annahmen?.Setze(instanz, null);
-                _logger?.LogWarning("[Quellen] {Instanz}: keine Verbindung zu {Adresse} ({Grund}) — neu nach {Pause}", instanz, adresse,
+                annahmen?.Setze(plan.Name, null);
+                _logger?.LogWarning("[Instanzen] {Instanz}: keine Verbindung zu {Adresse} ({Grund}) — neu nach {Pause}", plan.Name, adresse,
                     e.GetBaseException().Message, Pause);
             }
             catch (OperationCanceledException) { return; }
@@ -92,14 +89,14 @@ public static class Rechnerdienst
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>
-    /// Lädt die Umgebung, nimmt die App-Instanzen dieses Rechners, prüft sie (<see cref="Eingaenge.Aus"/>), bindet die Werte und die Technik ihrer
-    /// Quellen, nimmt auf den Ports der annehmenden Instanzen an und lässt die Quellen laufen, bis der Prozess endet. Ohne Quellen auf diesem Rechner endet
-    /// er gleich.
+    /// Lädt die Umgebung, nimmt die Instanzen der Funktionen ohne Eingang auf diesem Rechner, prüft sie (<see cref="FunktionsInstanzen.Aus"/>), bindet
+    /// ihre Werte und ihre Technik, nimmt auf den Ports der annehmenden Instanzen an und lässt die übrigen laufen, bis der Prozess endet. Ohne Instanzen
+    /// auf diesem Rechner endet er gleich.
     /// </summary>
     public static async Task<int> LaufeAsync(string[] args, IAnwendung anwendung)
     {
         WebApplication app;
-        Quellenlauf lauf;
+        Instanzenlauf lauf;
         string adresse;
         UmgebungKonfig u;
         try
@@ -112,13 +109,13 @@ public static class Rechnerdienst
             if (!u.Rechner.ContainsKey(u.DieserRechner))
                 throw new BootFehler($"Dieser Rechnerdienst läuft als Rechner {u.DieserRechner} ({Rechnerregeln.Argument} bzw. {Rechnerregeln.Variable}) — den gibt "
                     + $"es im Pool nicht (Rechner: {string.Join(", ", u.Rechner.Keys)}).", Rechnerregeln.Karte(u.DieserRechner));
-            var apps = u.Apps.Where(a => a.Value.Rechner == u.DieserRechner).ToDictionary(a => a.Key, a => a.Value, StringComparer.Ordinal);
+            var hier = u.Funktionen.Where(f => f.Value.Rechner == u.DieserRechner).ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
             var tokens = CqrsUmgebungExtensions.Tokens(builder.Configuration.GetSection(UmgebungsAbschnitte.Identitaeten));
-            var eingaenge = Eingaenge.Aus(apps, anwendung.Akteure.AppVertraege, anwendung.Funktionen.Bausteine,
-                new Uebersetzungen(anwendung.Funktionen.Uebersetzungen), anwendung.Akteure.Rechte, tokens);
+            var eingaenge = FunktionsInstanzen.Aus(hier, anwendung.Funktionen.Bausteine, new Uebersetzungen(anwendung.Funktionen.Uebersetzungen),
+                anwendung.Akteure.Rechte, tokens);
             if (eingaenge.Alle.Count == 0)
             {
-                Console.WriteLine($"[Rechnerdienst] {u.DieserRechner} in {u.Umgebung.Name}: keine Quellen auf diesem Rechner — Ende.");
+                Console.WriteLine($"[Rechnerdienst] {u.DieserRechner} in {u.Umgebung.Name}: keine Funktions-Instanzen auf diesem Rechner — Ende.");
                 return 0;
             }
             if (anwendung.Nutzlast is not { } nutzlast)
@@ -142,8 +139,7 @@ public static class Rechnerdienst
             });
             app.MapGet("/health", () => Results.Text("ok"));
             adresse = u.GrpcAdresse();
-            lauf = new Quellenlauf(eingaenge, apps, anwendung.Akteure.AppVertraege, app.Services, nutzlast, annahmen,
-                app.Services.GetService<ILoggerFactory>());
+            lauf = new Instanzenlauf(eingaenge, app.Services, nutzlast, annahmen, app.Services.GetService<ILoggerFactory>());
             Console.WriteLine($"[Rechnerdienst] {u.DieserRechner} in {u.Umgebung.Name} → {adresse}: "
                 + string.Join(", ", eingaenge.Alle.Select(e => e.Ort + " (" + e.Art.Name + (e.Annahme ? $", nimmt an :{e.Port}{Annahmevertrag.Route}/{e.Pfad}" : "")
                     + ")")));

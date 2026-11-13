@@ -140,8 +140,8 @@ public static class Scaffolder
                 dateien.Add(Platziert(null, Verzeichnis(modell, f.Namespace), $"{u.Name}.cs", UmsetzungsDatei(f, u, modell), DateiArt.Typen));
         }
 
-        // ── Quellarten (IQuellart, docs/04 §4.7) → je NEUE ihre Klasse (eigene Datei im Katalog, throw-Stub von Lausche); eine bestehende gehört dem
-        //    Code, eine des Frameworks schreibt der Editor nie ──
+        // ── Funktionen ohne Eingang (docs/04 §4.7) → je NEUE ihre Klasse (eigene Datei im Katalog, throw-Stub ihres Auf ohne Nachricht); eine
+        //    bestehende gehört dem Code, eine des Frameworks schreibt der Editor nie ──
         foreach (var q in modell.Quellarten.Where(q => q.Datei == null && !q.Framework))
             dateien.Add(Platziert(null, Verzeichnis(modell, q.Namespace), $"{q.Name}.cs", QuellartDatei(q, modell), DateiArt.Typen));
 
@@ -539,9 +539,8 @@ public static class Scaffolder
         return b.ToString();
     }
 
-    // ── Meldung (IMeldung) und Quellart (IQuellart, docs/04 §4.7) ─────────────────────────────────────────────────────────────
+    // ── Meldung (IMeldung) und Funktion ohne Eingang (docs/04 §4.7) ──────────────────────────────────────────────────────────
     private static readonly string IMeldung = nameof(Abstractions.IMeldung);
-    private static readonly string IQuellart = nameof(Abstractions.IQuellart);
     private static readonly string IAnnahme = typeof(Abstractions.IAnnahme<>).Name.Split('`')[0];
     private static readonly string Kennung = nameof(Abstractions.IMeldung.Kennung);
 
@@ -554,21 +553,21 @@ public static class Scaffolder
             : r with { Zusatz = $"string {IMeldung}.{Kennung} => throw new NotImplementedException(\"TODO: {r.Name}.{Kennung} — die Kennung des Elements aus seinem Inhalt\");" };
 
     /// <summary>
-    /// Eine NEUE Quellart: <c>public sealed class X(Konstruktor) : IQuellart</c> mit einem throw-Stub von <c>Lausche</c> — nie <c>IFunktion</c>, nie ein Knoten.
-    /// Was sie meldet, steht in der Signatur (ein asynchroner Strom ihrer Meldungen).
+    /// Eine NEUE Funktion ohne Eingang: <c>public sealed class X(Konstruktor) : IFunktion</c> mit einem throw-Stub ihres <c>Auf(CancellationToken)</c> —
+    /// nie ein Knoten. Was sie meldet, steht in der Signatur (ein asynchroner Strom ihrer Meldungen).
     /// </summary>
     private static string QuellartDatei(Quellart q, EditorModell modell)
     {
         var b = Kopf(q.Namespace, Usings(q.Namespace, modell, [modell.Rahmen.VertragsNamespace], q.Meldet.Concat(q.Konstruktor.Select(p => p.Typ)), []));
         Doku(b, q.Doku, "");
         var ctor = q.Konstruktor.Count > 0 ? $"({ParameterListe(q.Konstruktor)})" : "";
-        // Eine Annahme lauscht nicht: was sie meldet, steht im Typargument, ihre Meldungen nimmt der Host an.
+        // Eine Annahme rechnet nicht: was sie meldet, steht im Typargument, ihre Meldungen nimmt der Rechnerdienst an.
         if (q.Annahme)
         {
-            b.AppendLine($"public sealed class {q.Name}{ctor} : {IAnnahme}<{q.Meldet.FirstOrDefault() ?? nameof(Abstractions.Aufruf)}>;");
+            b.AppendLine($"public sealed class {q.Name}{ctor} : {IFunktion}, {IAnnahme}<{q.Meldet.FirstOrDefault() ?? nameof(Abstractions.Aufruf)}>;");
             return b.ToString();
         }
-        b.AppendLine($"public sealed class {q.Name}{ctor} : {IQuellart}");
+        b.AppendLine($"public sealed class {q.Name}{ctor} : {IFunktion}");
         b.AppendLine("{");
         b.Append(LauscheStub(q, "    "));
         b.AppendLine("}");
@@ -602,12 +601,12 @@ public static class Scaffolder
          .. (e.Herkunft ? [new Parameter { Typ = nameof(Abstractions.Herkunft), Name = "h" }] : Array.Empty<Parameter>()),
          .. e.Faehigkeiten];
 
-    /// <summary>Eine Quellart lauscht so (docs/04 §4.7): ein asynchroner Strom ihrer Meldungen, mit dem Abbruch als einzigem Parameter.</summary>
+    /// <summary>Eine Funktion ohne Eingang rechnet so (docs/04 §4.7): ein asynchroner Strom ihrer Meldungen, mit dem Abbruch als einzigem Parameter.</summary>
     public static string LauscheKopf(Quellart q) =>
-        $"async {Rueckgabe(q.Meldet, strom: true, asynchron: true)} {Abstractions.Funktionsvertrag.Lausche}([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)";
+        $"async {Rueckgabe(q.Meldet, strom: true, asynchron: true)} {Abstractions.Funktionsvertrag.Auf}([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)";
 
     private static string LauscheStub(Quellart q, string einzug) =>
-        $"{einzug}public {LauscheKopf(q)}\n{einzug}{{\n{einzug}    await Task.CompletedTask;\n{einzug}    throw new NotImplementedException(\"TODO: {q.Name}.Lausche\");\n"
+        $"{einzug}public {LauscheKopf(q)}\n{einzug}{{\n{einzug}    await Task.CompletedTask;\n{einzug}    throw new NotImplementedException(\"TODO: {q.Name}.Auf\");\n"
         + $"{einzug}    yield break;\n{einzug}}}\n";
 
     public static string FunktionsKopf(BausteinEingang e) =>

@@ -221,7 +221,7 @@ public sealed partial class Sicht
     /// <summary>Was eine Quellart meldet (einfache Namen).</summary>
     internal static IEnumerable<string> Meldet(JsonObject q) => L(q, "meldet");
     /// <summary>Die Übersetzungen der Akteur-Seite (ihre Quelle ist eine Meldung, docs/04 §4.7).</summary>
-    internal IEnumerable<JsonObject> Verwirklichungen => _uebersetzungen.Where(u => B(u, "akteurSeite"));
+    internal IEnumerable<JsonObject> Verwirklichungen => _uebersetzungen.Where(u => Sorte(S(u, "ein")) == "meldung");
     /// <summary>
     /// Die Akteure, die eine Quellart verwirklichen kann: es gibt eine Übersetzung der Akteur-Seite von einer ihrer Meldungen auf eine Nachricht seines
     /// <c>IDarf</c> (Entscheidung 4 des Plans: aus den Typen, kein Marker am Akteur) — je Akteur die Übersetzungen.

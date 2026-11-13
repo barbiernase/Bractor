@@ -214,10 +214,10 @@ namespace Infrastructure.SourceGeneration
                         + "domänenneutral, die Übersetzung lebt in der Domäne und nimmt seine Nachricht nach ihrem Typ", pOrt));
                     continue;
                 }
-                if (p.Type is INamedTypeSymbol q && Funktionsform.IstQuellart(q))
+                if (p.Type is INamedTypeSymbol q && Funktionsform.IstOhneEingang(q))
                 {
-                    g.Fehler.Add(($"der Knoten '{p.Name}' ist eine Quellart ({q.Name}) — eine Quellart ist kein Knoten eines Graphen: sie läuft als Eingang eines "
-                        + "Clients, und was sie meldet, gibt ihr Akteur über eine Übersetzung an einen Kopf", pOrt));
+                    g.Fehler.Add(($"der Knoten '{p.Name}' ist eine Funktion ohne Eingang ({q.Name}) — sie ist kein Knoten eines Graphen: sie läuft als Instanz auf "
+                        + "einem Rechner (umgebungen/<name>/funktionen/<instanz>.json), und was sie meldet, macht eine Übersetzung zum Command an einen Kopf", pOrt));
                     continue;
                 }
                 if (p.Type is INamedTypeSymbol gg && IstGraph(gg))

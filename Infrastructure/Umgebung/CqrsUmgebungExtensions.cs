@@ -1,6 +1,5 @@
 using Infrastructure.Einblick;
 using Infrastructure.Eingang;
-using Infrastructure.Quellen;
 using Abstractions;
 using Infrastructure.Akteure;
 using Infrastructure.Extensions;
@@ -87,7 +86,7 @@ public static class CqrsUmgebungExtensions
             o.BuendelGroesse = u.Schreibpfad.BuendelGroesse;
             o.Passivierung = Infrastructure.Lebenszyklus.Passivierung.Aus(u.Lebenszyklus);
             o.Konsum = Infrastructure.Projections.Konsum.Aus(u.Konsum);
-            o.EnableGrpc = anwendung.Nutzlast != null;   // gRPC nur mit Leitung; ohne bleiben JSON-Eingang und Eingänge aus Quellen
+            o.EnableGrpc = anwendung.Nutzlast != null;   // gRPC nur mit Leitung; ohne bleibt der JSON-Eingang
         });
         // Die Uhr der Umgebung (Versatz nur in Sim) ersetzt die nackte DB-Uhr — die letzte Registrierung gewinnt.
         s.AddSingleton<IDbClock>(_ => new UmgebungsDbClock(u));
@@ -98,7 +97,7 @@ public static class CqrsUmgebungExtensions
         s.AddBackendMonitoring();
         s.AddAkteure(builder.Configuration.GetSection(UmgebungsAbschnitte.Identitaeten));
         var instanzen = s.BindeGraphen(u);
-        s.PruefeApps(u, Tokens(builder.Configuration.GetSection(UmgebungsAbschnitte.Identitaeten)));   // laufen tun sie im Rechnerdienst
+        s.PruefeFunktionsInstanzen(u, Tokens(builder.Configuration.GetSection(UmgebungsAbschnitte.Identitaeten)));   // laufen tun sie im Rechnerdienst
         s.BindeTechnik(instanzen);   // nach den Instanzen: gebunden wird, was ihre Umsetzungen brauchen
         s.AddEinblick(u);
         return builder;

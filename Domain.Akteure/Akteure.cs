@@ -18,14 +18,15 @@ namespace Domain.Akteure;
 // eine Query, ein Hinweis) und was zu ihm kommt (IHoert<T>): ein Event oder Hinweis — ein Fakt, auf das sein Client reagiert oder das er zur Kenntnis
 // nimmt. Was eine Funktion oder eine Frist
 // erzeugt (NimmRangeAuf, MarkiereAlsHaengengeblieben …), trägt den Akteur der Kette — es steht hier bewusst NICHT: am Tor käme es so nie durch.
-// Welche Software für welche Akteure spricht, steht in Clients.cs; wie ein Akteur aus dem, was eine Quelle meldet, seine Nachricht macht, in
-// Uebersetzungen.cs.
+// Welche Software für welche Akteure spricht, steht in Clients.cs; was eine Funktion ohne Eingang im Namen eines Akteurs hineingibt, sagt das Token
+// ihrer Instanz in der Umgebung.
 
 // ── Maschinen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Nimmt die Bildpaare (dc0/dc2) an der Linie auf und legt sie auf dem Share ab; jede fertige Datei gibt es zum Lesen in die Bildaufbereitung. Verwirklicht
-/// wird es durch einen Dateiwächter (Übersetzung in Uebersetzungen.cs, Eingänge des Linienrechners in der Umgebung).
+/// wird es durch die Instanzen eines Dateiwächters (umgebungen/&lt;name&gt;/funktionen/linie1.json, Token des Kamerasystems); die Übersetzung
+/// <c>DateiGefunden_LiesBild_1</c> macht aus jeder fertigen Datei <see cref="LiesBild"/>.
 /// </summary>
 public sealed record KameraSystem : IAkteur,
     IDarf<LiesBild>;

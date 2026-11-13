@@ -177,7 +177,7 @@ public sealed class WerkbankServer
             // -p:CqrsStand: der Host stempelt diesen Stand an jedes Event (Spur) — Board, Build und Lauf tragen denselben.
             var host = Abstractions.Projektstruktur.ServerHost;
             var bau = await Prozesse.LaufeAsync("dotnet", ["build", $"{host}/{host}.csproj", "-v", "q", "-nologo", "-clp:NoSummary", $"-p:CqrsStand={stand}"], _root, ct: ct);
-            // Der Rechnerdienst (Host.Rechner) trägt die Quellen der App-Instanzen — dieselbe Komposition, gebaut gleich danach (meist nur noch er selbst).
+            // Der Rechnerdienst (Host.Rechner) trägt die Instanzen der Funktionen ohne Eingang — dieselbe Komposition, gebaut gleich danach (meist nur noch er selbst).
             if (bau.Ok)
             {
                 var rechner = Abstractions.Projektstruktur.RechnerHost;
@@ -261,7 +261,7 @@ public sealed class WerkbankServer
                 verzeichnisse.Count > 0 ? [.. infra.Meldungen, $"Verzeichnis(se) der Eingänge angelegt: {string.Join(", ", verzeichnisse)}"] : infra.Meldungen));
             if (!infra.Ok) return Ende(false, diagnosen);
 
-            // 6 Host ersetzen, danach die Rechnerdienste dieser Maschine (sie tragen die Quellen der App-Instanzen und geben über die Leitung hinein).
+            // 6 Host ersetzen, danach die Rechnerdienste dieser Maschine (sie tragen die Instanzen der Funktionen ohne Eingang und geben über die Leitung hinein).
             //   Den Proto-Stand der Daten schreibt der Host beim Start selbst (UmgebungsSiegel, jede Umgebung).
             Beginne("Starten");
             await Rechnerdienste.StoppeAlleAsync();
@@ -334,21 +334,13 @@ public sealed class WerkbankServer
     }
 
     /// <summary>
-    /// Die Quellart einer Quelle einer App aus dem gelesenen Code (Board: <c>apps[].quellen[]</c>) — null, wenn es App oder Quelle nicht gibt.
-    /// </summary>
-    public string? Quellart(string app, string quelle) =>
-        (Arbeitsbereich.Board?["apps"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>()
-            .Where(a => (string?)a["name"] == app).SelectMany(a => (a["quellen"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>())
-            .Where(q => (string?)q["name"] == quelle).Select(q => (string?)q["quellart"]).FirstOrDefault();
-
-    /// <summary>
-    /// Legt je Quelle einer App-Instanz mit einem Dateiwächter (<c>apps/&lt;instanz&gt;.json</c>, Quellen:&lt;quelle&gt;:Pfad) das Verzeichnis an, falls es
-    /// fehlt (der Dateiwächter selbst legt nichts an). Gibt die Quellen (<c>Instanz/Quelle</c>) zurück, deren Verzeichnis neu ist.
+    /// Legt je Instanz eines Dateiwächters (<c>funktionen/&lt;instanz&gt;.json</c>, Wert <c>Pfad</c>) das Verzeichnis an, falls es fehlt (der Dateiwächter
+    /// selbst legt nichts an). Gibt die Instanzen zurück, deren Verzeichnis neu ist.
     /// </summary>
     public List<string> EingangsVerzeichnisseAnlegen(string umgebung)
     {
         var angelegt = new List<string>();
-        foreach (var (eingang, pfad) in Umgebungen.EingangsPfade(umgebung, Quellart))
+        foreach (var (eingang, pfad) in Umgebungen.EingangsPfade(umgebung))
         {
             if (Directory.Exists(pfad)) continue;
             Directory.CreateDirectory(pfad);

@@ -48,6 +48,8 @@ public sealed partial class Sicht
     internal string Sorte(string typ)
     {
         if (IstFrist(typ)) return "frist";
+        // Eine Meldung des Frameworks (DateiGefunden, Takt, Aufruf) ist kein Record der Anwendung — sie ist, was eine Funktion ohne Eingang meldet.
+        if (RecByName(Basis(typ)) == null && MeldendeQuellarten(Basis(typ)).Any()) return "meldung";
         return S(RecByName(Basis(typ)), "kind") switch
         {
             "event" => "event",
@@ -172,7 +174,7 @@ public sealed partial class Sicht
         //   bzw. dessen Antwort sie nimmt, sonst der ihres Namespace. Die Kanten folgen dem Typ: von dem Graphen, der TEin ausgibt (bzw. vom Akteur, der
         //   es gibt, vom Aggregat, das so antwortet), zu dem, der TAus nimmt. Eine Übersetzung der Akteur-Seite steht nicht hier: sie verwirklicht einen
         //   Akteur (aus der Meldung einer Quellart wird, was er darf) und gehört zu ihm — auf der Fläche gibt der Akteur, was er darf.
-        foreach (var u in _uebersetzungen.Where(u => !B(u, "akteurSeite")))
+        foreach (var u in _uebersetzungen)
         {
             var uid = "ue:" + S(u, "_id");
             var (ein, aus) = (S(u, "ein"), S(u, "aus"));

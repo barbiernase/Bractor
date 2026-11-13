@@ -3,17 +3,17 @@ using Abstractions;
 
 namespace Sondenkatalog.Katalog;
 
-// SONDE — eine eigene QUELLART (docs/04 §4.7) im fremden Katalog: sie lauscht am Feldbus und meldet je gelesenem Wert einen Rohwert (IMeldung) —
-// mit Konfig (die Werte ihrer Quelle) und Technik im Konstruktor wie eine Funktion, aber ohne gesicherten Zustand (was sie zählt, merkt sie sich selbst)
-// und nie ein Knoten eines Graphen. Welchen Akteur sie verwirklicht, sagt die Übersetzung der Akteur-Seite (Rohwert ↦ NimmMesswert beim Sensornetz);
-// laufen tut sie als Quelle einer App.
+// SONDE — eine eigene FUNKTION OHNE EINGANG (docs/04 §4.7) im fremden Katalog: sie fragt den Feldbus ab und meldet je gelesenem Wert einen Rohwert
+// (IMeldung) — mit Konfig (die Werte ihrer Instanz) und Technik im Konstruktor wie jede Funktion, aber ohne gesicherten Zustand (was sie zählt, merkt sie
+// sich selbst) und nie ein Knoten eines Graphen. Was aus dem Rohwert wird, sagt eine Übersetzung nach dem Typ (Rohwert ↦ NimmMesswert); laufen tut sie als
+// Instanz auf einem Rechner.
 
 /// <summary>Liest die Sensoren der Konfig im Takt ihres Intervalls und meldet jeden lesbaren Wert.</summary>
-public sealed class Sensorabfrage(SensorabfrageKonfig konfig, ISensorbus bus) : IQuellart
+public sealed class Sensorabfrage(SensorabfrageKonfig konfig, ISensorbus bus) : IFunktion
 {
     private long _abfragen;
 
-    public async IAsyncEnumerable<Rohwert> Lausche([EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<Rohwert> Auf([EnumeratorCancellation] CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {

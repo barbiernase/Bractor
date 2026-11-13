@@ -21,7 +21,7 @@ public class UmgebungLaderTests
 {
     /// <summary>
     /// Eine Umgebung als Ordner (<c>umgebungen/&lt;name&gt;/umgebung.json</c>) mit ihren Instanz-Dateien (<c>graphen/&lt;instanz&gt;.json</c>; eine Instanz
-    /// <c>apps/&lt;name&gt;</c> ist eine App-Instanz).
+    /// <c>apps/&lt;name&gt;</c> ist eine App-Instanz, <c>funktionen/&lt;name&gt;</c> die Instanz einer Funktion ohne Eingang).
     /// </summary>
     private static (ConfigurationManager Konfig, string Verz) Datei(string name, string json, params (string Instanz, string Json)[] instanzen)
     {
@@ -29,6 +29,7 @@ public class UmgebungLaderTests
         var ordner = Path.Combine(verz, "umgebungen", name);
         Directory.CreateDirectory(Path.Combine(ordner, "graphen"));
         Directory.CreateDirectory(Path.Combine(ordner, "apps"));
+        Directory.CreateDirectory(Path.Combine(ordner, "funktionen"));
         File.WriteAllText(Path.Combine(ordner, "umgebung.json"), json);
         foreach (var (instanz, inhalt) in instanzen)
             File.WriteAllText(Path.Combine(ordner, instanz.Contains('/') ? instanz : "graphen/" + instanz) + ".json", inhalt);
@@ -54,9 +55,10 @@ public class UmgebungLaderTests
               "Rechner": { "server-1": { "Adresse": "10.0.1.5" }, "linie-${branch}": { "Adresse": "10.0.4.21" } },
               "Backend": { "Rechner": [ "server-1", "linie-${branch}" ] } }
             """, ("apps/kamera1", """
-            { "App": "KameraApp", "Rechner": "linie-${branch}", "Port": 5120, "Token": "t", "Start": { "Skript": "kamera.py", "Argumente": [ "-v" ] },
-              "Quellen": { "Kamera": { "Technik": { "IUhr": "Systemuhr" }, "Pfad": "/bilder/${branch}", "Muster": [ "*.tiff", "*.png" ],
-                "Intervall": "00:00:01" } } }
+            { "App": "KameraApp", "Rechner": "linie-${branch}", "Port": 5120, "Token": "t", "Start": { "Skript": "kamera.py", "Argumente": [ "-v" ] } }
+            """), ("funktionen/waechter1", """
+            { "Funktion": "Dateiwaechter", "Rechner": "linie-${branch}", "Token": "t", "Technik": { "IUhr": "Systemuhr" }, "Pfad": "/bilder/${branch}",
+              "Muster": [ "*.tiff", "*.png" ], "Intervall": "00:00:01" }
             """), ("linie1", """
             { "Graph": "Bildaufbereitung", "Straenge": 2,
               "Verkleinern": { "Parallel": 4, "Technik": { "IImageResizer": "ImageResizer" }, "AusgabePfad": "/daten/${branch}", "Endungen": [ "png", "tif" ] } }
@@ -82,8 +84,7 @@ public class UmgebungLaderTests
             knoten.Werte.Should().Contain("AusgabePfad", "/daten/feature_werkbank_p2", "Platzhalter gelten auch in den Instanzen")
                 .And.Contain("Endungen:0", "png").And.Contain("Endungen:1", "tif");
 
-            // Eine App-Instanz (apps/<instanz>.json): App, Rechner, Port, Token, Start; je Quelle Offen und Technik als Rahmen, alles andere sind Werte der
-            //   Quellart, flach (eine Liste als Feld:0 …).
+            // Eine App-Instanz (apps/<instanz>.json): App, Rechner, Port, Token, Start.
             var a = u.Apps["kamera1"];
             a.App.Should().Be("KameraApp", "die Instanz heißt wie ihre Datei");
             a.Rechner.Should().Be("linie-feature_werkbank_p2", "Platzhalter gelten auch in der App-Instanz");
@@ -92,7 +93,12 @@ public class UmgebungLaderTests
             a.Token.Should().Be("t");
             a.Start!.Skript.Should().Be("kamera.py");
             a.Start.Argumente.Should().Equal("-v");
-            var e = a.Quellen["Kamera"];
+            // Die Instanz einer Funktion ohne Eingang (funktionen/<instanz>.json): Funktion, Rechner, Token, Port und Technik als Rahmen, alles andere
+            //   sind Werte ihrer Konfig, flach (eine Liste als Feld:0 …).
+            var e = u.Funktionen["waechter1"];
+            e.Funktion.Should().Be("Dateiwaechter");
+            e.Rechner.Should().Be("linie-feature_werkbank_p2", "Platzhalter gelten auch in der Instanz einer Funktion");
+            e.Token.Should().Be("t");
             e.Technik.Should().Equal(new Dictionary<string, string> { ["IUhr"] = "Systemuhr" });
             e.Werte.Should().BeEquivalentTo(new Dictionary<string, string?>
             {
@@ -273,13 +279,12 @@ public class UmgebungLaderTests
             u.Graphen["bildaufbereitung"].Knoten[k].Wiederholungen.Should().Be(1);
         u.Graphen["bildaufbereitung"].Knoten.Keys.Should().BeEquivalentTo(["Einlesen", "Verkleinern", "Kontrast"], "ohne Quellknoten, ohne Präfix");
 
-        // Der Dateiwächter ist die Quelle Kamera der Kamera-App (sie setzt den Linienrechner um, der das Kamerasystem verkörpert) — geprüft wie beim Start.
-        u.Apps["linie1"].App.Should().Be("KameraApp");
-        var linie = u.Apps["linie1"].Quellen["Kamera"];
+        // Der Dateiwächter läuft als Instanz linie1 (funktionen/linie1.json) und gibt für das Kamerasystem hinein — geprüft wie beim Start.
+        u.Funktionen["linie1"].Funktion.Should().Be("Dateiwaechter");
+        var linie = u.Funktionen["linie1"];
         var a = Infrastructure.Komposition.Anwendung.Aktuell;
-        var eingaenge = Infrastructure.Quellen.Eingaenge.Aus(u.Apps, a.Akteure.AppVertraege, a.Funktionen.Bausteine, new Uebersetzungen(a.Funktionen.Uebersetzungen),
-            a.Akteure.Rechte, null);
-        eingaenge.Alle.Select(e => (e.Ort, e.Akteur)).Should().Equal([("linie1/Kamera", "KameraSystem")]);
+        var eingaenge = FunktionsInstanzen.Aus(u.Funktionen, a.Funktionen.Bausteine, new Uebersetzungen(a.Funktionen.Uebersetzungen), a.Akteure.Rechte, null);
+        eingaenge.Alle.Select(e => (e.Ort, e.Akteur)).Should().Equal([("linie1", "KameraSystem")]);
         eingaenge.Alle.Single().Uebersetzungen[typeof(DateiGefunden)].Select(x => x.Name).Should().Equal("DateiGefunden_LiesBild_1");
         new ServiceCollection().BindeTechnik(GraphInstanzen.Aus(u.Graphen, Graphen), eingaenge);   // Werte und Technik binden — auch die des Eingangs
 
@@ -288,7 +293,7 @@ public class UmgebungLaderTests
             u.Transport.JsonEingang.Should().BeTrue("Sim: die Werkbank handelt als Akteur");
             u.Graphen["bildaufbereitung"].Knoten["Verkleinern"].Werte["AusgabePfad"].Should().EndWith("/cqrs-sim/main/preprocessed");
             u.Graphen["bildaufbereitung"].Knoten["Kontrast"].Werte["AusgabePfad"].Should().EndWith("/cqrs-sim/main/preprocessed");
-            linie.Werte["Pfad"].Should().EndWith("/cqrs-sim/main/DateiErkannt", "der Wächter der Quelle lauscht auf dem Verzeichnis der Kamera");
+            linie.Werte["Pfad"].Should().EndWith("/cqrs-sim/main/DateiErkannt", "der Wächter beobachtet das Verzeichnis der Kamera");
             u.Apps["arbeitsplatz"].Url(u).Should().Be("http://localhost:5110", "der Arbeitsplatz hört auf seinem Rechner und Port");
         }
         else

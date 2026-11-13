@@ -470,8 +470,6 @@ public sealed class UebersetzungRaw
     public List<DomainEditor.UebersetzungsFeld> Quellen = new();
     public List<DomainEditor.UebersetzungsZiel> Ziele = new();
     public List<string> Fehler = new();
-    /// <summary>Eine Übersetzung der AKTEUR-SEITE: <c>TSource</c> ist die Meldung einer Quellart (<c>IMeldung</c>) — sie liegt bei den Akteuren.</summary>
-    public bool AkteurSeite;
     public string? Datei, Doku;
 }
 
@@ -756,14 +754,14 @@ public sealed partial class DomainExtractor
                 m.Enums.Add(ReadEnum(t));
                 continue;
             }
+            // Funktion ohne Eingang (docs/04 §4.7): rechnet von selbst bzw. nimmt an und meldet — nie ein Knoten; sie läuft als Instanz auf einem Rechner.
+            if (Infrastructure.SourceGeneration.Funktionsform.IstOhneEingang(t)) { m.Quellarten.Add(ReadQuellart(t, framework: false)); continue; }
             // Funktion: Klasse im Host oder Schnittstelle — nur ihre Signatur zählt; Technik: ihre Methoden und Umsetzungen.
             if (Infrastructure.SourceGeneration.Funktionsform.IstFunktion(t)) { m.BausteinFunktionen.Add(ReadBausteinFunktion(t, technik: false)); continue; }
-            // Quellart (IQuellart): lauscht und meldet — nie ein Knoten, kein Funktionsbaustein.
-            if (Infrastructure.SourceGeneration.Funktionsform.IstQuellart(t)) { m.Quellarten.Add(ReadQuellart(t, framework: false)); continue; }
             if (t.ContainingType == null && technik.IstTechnik(t)) { m.BausteinFunktionen.Add(ReadBausteinFunktion(t, technik: true)); continue; }
             // Client (record X : IClient): die Software an der Leitung.
             if (t.TypeKind != TypeKind.Interface && IstClient(t)) { m.Clients.Add(ReadClient(t)); continue; }
-            // App (record X(…) : IApp<Client>): die Software eines Clients, ihre Parameter sind ihre Quellen.
+            // App (record X : IApp<Client>): die Software eines Clients.
             if (Infrastructure.SourceGeneration.Clientvertragslesart.IstApp(t)) { m.Apps.Add(ReadApp(t)); continue; }
             // Graph (record X(Knoten…) : IGraph): Knoten als Parameter, Kanten aus [Von], Köpfe aus [Kopf].
             if (Infrastructure.SourceGeneration.Graphform.IstGraph(t)) { m.Graphen.Add(ReadGraph(t)); continue; }
@@ -774,7 +772,7 @@ public sealed partial class DomainExtractor
             var raw = new RecordRaw { Name = t.Name, Full = t.Fq(), Fields = Felder(t), Meta = Meta(t) };
             if (_iAkteur != null && Sym.Implements(t, _iAkteur)) m.Akteure.Add(ReadAkteur(t));
             else if (Sym.Implements(t, _iQueryResponse)) m.Responses.Add(raw);
-            // Meldung (IMeldung): was eine Quellart meldet — kein Command, kein Wert.
+            // Meldung (IMeldung): was eine Funktion ohne Eingang meldet — kein Command, kein Wert.
             else if (_iMeldung != null && Sym.Implements(t, _iMeldung)) m.Meldungen.Add(raw);
             else if (Sym.Implements(t, _iReadModel)) { raw.Geteilt = _iGeteilt != null && Sym.Implements(t, _iGeteilt); m.ReadModels.Add(raw); }
             // Value Object = als Wertobjekt markiert ODER ein Record (Datenträger per Sprachkonstrukt) ohne jede Rolle.
@@ -786,10 +784,10 @@ public sealed partial class DomainExtractor
                      && !Sym.Implements(t, _iWriteStore) && !Sym.Implements(t, _iReadStore))
                 m.ValueObjects.Add(raw);
         }
-        // Die Quellarten des Frameworks (Core/Katalog): jede Quellart der übersetzten Projekte, die nicht in der Anwendung liegt — nur gelesen.
+        // Die Funktionen ohne Eingang des Frameworks (Core/Katalog): jede der übersetzten Projekte, die nicht in der Anwendung liegt — nur gelesen.
         var inDomaene = m.Quellarten.Select(q => q.Full).ToHashSet(StringComparer.Ordinal);
         foreach (var t in _types.Where(t => t.ContainingType == null && !IstDomänenAssembly(t.ContainingAssembly)
-                                           && Infrastructure.SourceGeneration.Funktionsform.IstQuellart(t) && !inDomaene.Contains(t.Fq())))
+                                           && Infrastructure.SourceGeneration.Funktionsform.IstOhneEingang(t) && !inDomaene.Contains(t.Fq())))
             m.Quellarten.Add(ReadQuellart(t, framework: true));
         m.Quellarten.Sort((a, b) => a.Framework != b.Framework ? a.Framework.CompareTo(b.Framework) : string.CompareOrdinal(a.Full, b.Full));
         m.Meldungen.Sort((a, b) => string.CompareOrdinal(a.Full, b.Full));
@@ -1072,13 +1070,12 @@ public sealed partial class DomainExtractor
                 u.Felder.Where(f => Infrastructure.SourceGeneration.Uebersetzungsform.Ausdruck(f.Type, z.Typ, "e", ausdruecklich: true) != null)
                     .Select(f => f.Name).ToList())).ToList(),
             Fehler = u.Fehler.Select(f => f.Text).ToList(),
-            AkteurSeite = u.IstMeldung,
         };
     }
 
     private static readonly string OneOfName = typeof(Abstractions.OneOf<>).Name.Split('`')[0];
 
-    // ── Quellarten: eine Klasse mit IQuellart und Lausche (Funktionsform, eine Lesart mit dem Generator) ────────────────────────────────────────
+    // ── Funktionen ohne Eingang: ein Auf(CancellationToken) bzw. eine Annahme (Funktionsform, eine Lesart mit dem Generator) ──────────────────────────────
     private QuellartRaw ReadQuellart(INamedTypeSymbol t, bool framework)
     {
         var form = Infrastructure.SourceGeneration.Funktionsform.Lies(t);
@@ -1098,7 +1095,7 @@ public sealed partial class DomainExtractor
             q.Annahme = true;
             q.MeldetFull = annahme.TypeArguments.Select(x => x.Fq()).ToList();
         }
-        if (form.Lausche is { } lausche)
+        if (form.Selbst is { } lausche)
         {
             q.MeldetFull = lausche.Ausgaben.Select(x => x.Fq()).ToList();
             q.LauscheOrt = MethodenOrt(lausche.Methode);
@@ -1106,8 +1103,9 @@ public sealed partial class DomainExtractor
         }
         else if (!q.Annahme)
         {
-            // Unfertig (W1): ein Lausche, das die Lesart (noch) nicht annimmt — was sein Strom nennt, bleibt sichtbar; den Fehler meldet der Build.
-            var m = t.GetMembers(Abstractions.Funktionsvertrag.Lausche).OfType<IMethodSymbol>().FirstOrDefault(x => x.MethodKind == MethodKind.Ordinary);
+            // Unfertig (W1): ein Auf ohne Nachricht, das die Lesart (noch) nicht annimmt — was sein Strom nennt, bleibt sichtbar; den Fehler meldet der Build.
+            var m = t.GetMembers(Abstractions.Funktionsvertrag.Auf).OfType<IMethodSymbol>()
+                .FirstOrDefault(x => x.MethodKind == MethodKind.Ordinary && x.Parameters.All(p => p.Type.Name == nameof(CancellationToken)));
             if (m != null)
             {
                 q.LauscheOrt = MethodenOrt(m);

@@ -47,16 +47,21 @@ public sealed partial class Sicht
                 .ToList();
             var transport = inhalt[UmgebungsAbschnitte.Transport] as JsonObject;
             int Port(string feld, int standard) => int.TryParse(WertText(transport?[feld]), out var p) ? p : standard;
+            var funktionen = FunktionenRoh(inhalt).Select(f => (f.Name, Rechner: FunktionsRechner(f.Inhalt), Port: FunktionsPort(f.Inhalt),
+                Funktion: S(f.Inhalt, nameof(FunktionsInstanzKonfig.Funktion)))).ToList();
             var befunde = Rechnerregeln.Befunde(pool, backend, instanzen.Select(i => (i.Name, i.Rechner)), apps.Select(a => (a.Name, a.Rechner, a.Port)),
-                [Port(nameof(TransportKonfig.GrpcPort), new TransportKonfig().GrpcPort), Port(nameof(TransportKonfig.EinblickPort), 0)]);
-            var (appsJson, karten, kanten) = AppInstanzenJson(inhalt, pool.Keys, backend, befunde);
-            // Was auf einem Rechner steht: das Backend, die Instanzen, die ihn nennen, die App-Instanzen, die auf ihm laufen.
+                [Port(nameof(TransportKonfig.GrpcPort), new TransportKonfig().GrpcPort), Port(nameof(TransportKonfig.EinblickPort), 0)],
+                funktionen.Select(f => (f.Name, f.Rechner, f.Port)));
+            var (appsJson, funktionenJson, karten, kanten) = AppInstanzenJson(inhalt, pool.Keys, backend, befunde);
+            // Was auf einem Rechner steht: das Backend, die Instanzen, die ihn nennen, die App-Instanzen und die Instanzen der Funktionen ohne Eingang auf ihm.
             var dort = pool.Keys.ToDictionary(r => r, _ => new JsonArray(), StringComparer.Ordinal);
             foreach (var r in backend.Where(dort.ContainsKey).Distinct(StringComparer.Ordinal)) dort[r].Add(new JsonObject { ["art"] = "backend" });
             foreach (var i in instanzen.Where(i => i.Rechner != null && dort.ContainsKey(i.Rechner)))
                 dort[i.Rechner!].Add(new JsonObject { ["art"] = "instanz", ["name"] = i.Name, ["graph"] = i.Graph });
             foreach (var a in apps.Where(a => dort.ContainsKey(a.Rechner)).OrderBy(a => a.Name, StringComparer.Ordinal))
                 dort[a.Rechner].Add(new JsonObject { ["art"] = "app", ["name"] = a.Name, ["app"] = a.App, ["port"] = a.Port });
+            foreach (var f in funktionen.Where(f => dort.ContainsKey(f.Rechner)).OrderBy(f => f.Name, StringComparer.Ordinal))
+                dort[f.Rechner].Add(new JsonObject { ["art"] = "funktion", ["name"] = f.Name, ["funktion"] = f.Funktion, ["port"] = f.Port });
             var imBackend = backend.ToHashSet(StringComparer.Ordinal);
             aus[umgebung] = new JsonObject
             {
@@ -77,6 +82,7 @@ public sealed partial class Sicht
                 }))),
                 // Die App-Instanzen (Spalte Rechner) und was die Fläche dazu zeichnet: je Rechner eine Karte, Kanten Rechner → Client und Quelle → Akteur.
                 ["apps"] = appsJson,
+                ["funktionen"] = funktionenJson,
                 ["karten"] = karten,
                 ["kanten"] = kanten,
             };

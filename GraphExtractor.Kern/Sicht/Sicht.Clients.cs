@@ -3,12 +3,13 @@ using Abstractions;
 
 namespace GraphExtractor;
 
-// DIE APP-INSTANZEN der Fläche (docs/10 §10.9, docs/10 E18): je Umgebung und Rechner die Instanzen der Apps, die dort laufen
-//   (apps/<instanz>.json: App, Rechner, Port, Token, Start, je Quelle ihre Werte), geprüft wie beim Start (dieselben Regeln wie
-//   Infrastructure.Quellen.Eingaenge.Aus): die App gibt es, die Werte nennen nur ihre Quellen, das Token gibt es und nennt einen Akteur ihres Clients; je
-//   Quelle ein Akteur des Clients, der darf, was ihre Übersetzungen geben, eine Annahme mit Pfad (je Umgebung eindeutig), die Werte gehören zur Konfig der
-//   Quellart. Dazu die Kanten der Fläche: Rechner → Client (die App setzt ihn um) und Quelle → Port des Akteurs (was sie gibt). Gerechnet aus dem Board
-//   und rahmen.umgebungen (roh, Platzhalter bleiben stehen); der Editor wählt nur die aktive Umgebung.
+// DIE APP-INSTANZEN UND DIE INSTANZEN DER FUNKTIONEN OHNE EINGANG der Fläche (docs/10 §10.9, docs/04 §4.7): je Umgebung und Rechner die Instanzen,
+//   die dort laufen — Apps (apps/<instanz>.json: App, Rechner, Port, Token, Start) und Funktionen ohne Eingang (funktionen/<instanz>.json: Funktion,
+//   Rechner, Token, Werte) —, geprüft wie beim Start (dieselben Regeln wie Infrastructure.Funktionen.FunktionsInstanzen.Aus): die App bzw. die Funktion
+//   gibt es, das Token gibt es; je Meldung der Funktion mindestens eine Übersetzung; ein Akteur des Tokens darf, was die Übersetzungen machen; eine
+//   Annahme mit Pfad (je Umgebung eindeutig) und Port; die Werte gehören zur Konfig der Funktion. Dazu die Kanten der Fläche: Rechner → Client (die App
+//   setzt ihn um) und Meldung einer Instanz → Übersetzung (nach dem Typ). Gerechnet aus dem Board und rahmen.umgebungen (roh, Platzhalter bleiben stehen);
+//   der Editor wählt nur die aktive Umgebung.
 public sealed partial class Sicht
 {
     /// <summary>Die Umgebungen roh (<c>rahmen.umgebungen</c>): Name → Inhalt der <c>umgebung.json</c> (mit <c>Graphen</c> und <c>Apps</c>).</summary>
@@ -49,26 +50,17 @@ public sealed partial class Sicht
     private static int AppPort(JsonObject i) => int.TryParse(WertText(i[nameof(AppInstanzKonfig.Port)]), out var p) ? p : 0;
 
     /// <summary>
-    /// <c>flaeche.rechner[Umgebung].apps</c>, <c>.karten</c> und <c>.kanten</c>: je App-Instanz ihre Daten samt Befunden (wie beim Start), je Rechner des
-    /// Pools eine Karte der Spalte Rechner, die Kanten Rechner → Client und Quelle → Akteur. <paramref name="rechnerBefunde"/> sind die Befunde der
-    /// Rechnerregeln (Pool, Port).
+    /// <c>flaeche.rechner[Umgebung].apps</c>, <c>.funktionen</c>, <c>.karten</c> und <c>.kanten</c>: je App-Instanz und je Instanz einer Funktion ohne
+    /// Eingang ihre Daten samt Befunden (wie beim Start), je Rechner des Pools eine Karte der Spalte Rechner, die Kanten Rechner → Client und Meldung →
+    /// Übersetzung. <paramref name="rechnerBefunde"/> sind die Befunde der Rechnerregeln (Pool, Port).
     /// </summary>
-    private (JsonObject Apps, JsonArray Karten, JsonArray Kanten) AppInstanzenJson(JsonObject inhalt, IReadOnlyCollection<string> pool, IReadOnlyList<string> backend,
-        IReadOnlyList<Rechnerbefund> rechnerBefunde)
+    private (JsonObject Apps, JsonObject Funktionen, JsonArray Karten, JsonArray Kanten) AppInstanzenJson(JsonObject inhalt, IReadOnlyCollection<string> pool,
+        IReadOnlyList<string> backend, IReadOnlyList<Rechnerbefund> rechnerBefunde)
     {
         var apps = new JsonObject();
         var kanten = new JsonArray();
         var tokens = TokensRoh(inhalt);
-        var instanzen = AppsRoh(inhalt).ToList();
-        // Die Pfade der Annahmen dieser Umgebung (je Pfad die Quellen, die ihn nennen) — ein Pfad gehört genau einer.
-        var pfade = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var (name, i) in instanzen)
-            if (AppNamens(S(i, nameof(AppInstanzKonfig.App))) is { } ap)
-                foreach (var q in Alle(ap["quellen"]))
-                    if (QuellartNamens(S(q, "quellart")) is { } qa && B(qa, "annahme")
-                        && Annahmevertrag.Normal(WertText(i[nameof(AppInstanzKonfig.Quellen)]?[S(q, "name")]?[Annahmevertrag.Pfad])) is { Length: > 0 } p)
-                        (pfade.TryGetValue(p, out var l) ? l : pfade[p] = []).Add(name + "/" + S(q, "name"));
-        foreach (var (name, i) in instanzen.OrderBy(x => x.Name, StringComparer.Ordinal))
+        foreach (var (name, i) in AppsRoh(inhalt).OrderBy(x => x.Name, StringComparer.Ordinal))
         {
             var befunde = rechnerBefunde.Where(b => b.Karte == Rechnerregeln.AppKarte(name)).Select(b => b.Text).ToList();
             var appName = S(i, nameof(AppInstanzKonfig.App));
@@ -81,98 +73,133 @@ public sealed partial class Sicht
             if (appName.Length == 0) befunde.Add("keine App genannt");
             else if (ap == null) befunde.Add($"eine App „{appName}“ gibt es nicht (record {appName} : IApp<Client>)");
             var verk = cl == null ? [] : L(cl, "verkoerpert").ToList();
-            var wirksam = verk;
             if (token.Length > 0 && tokens != null)
             {
                 if (!tokens.TryGetValue(token, out var ta)) befunde.Add($"das Token „{token}“ gibt es nicht (Identitaeten:Tokens)");
-                else
-                {
-                    wirksam = verk.Where(ta.Contains).ToList();
-                    if (cl != null && wirksam.Count == 0) befunde.Add($"das Token „{token}“ nennt keinen Akteur von {S(cl, "name")} ({string.Join(", ", verk)})");
-                }
+                else if (cl != null && !verk.Any(ta.Contains)) befunde.Add($"das Token „{token}“ nennt keinen Akteur von {S(cl, "name")} ({string.Join(", ", verk)})");
             }
-            var werteQuellen = i[nameof(AppInstanzKonfig.Quellen)] as JsonObject ?? new JsonObject();
-            if (ap != null)
-                foreach (var (q, _) in werteQuellen)
-                    if (Alle(ap["quellen"]).All(x => S(x, "name") != q))
-                        befunde.Add($"„{q}“ ist keine Quelle von {appName} (Quellen: {string.Join(", ", Alle(ap["quellen"]).Select(x => S(x, "name")).DefaultIfEmpty("keine"))})");
-            var quellen = new JsonArray();
-            var gibtAlle = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var q in ap == null ? [] : Alle(ap["quellen"]))
-            {
-                var qname = S(q, "name");
-                var qbef = new List<string>();
-                var art = S(q, "quellart");
-                var qa = QuellartNamens(art);
-                if (qa == null) qbef.Add($"{art} ist keine Quellart");
-                var ziele = L(q, "uebersetzungen").Select(u => Verwirklichungen.FirstOrDefault(v => S(v, "name") == u)).OfType<JsonObject>().ToList();
-                var gibt = ziele.Select(u => (Typ: Basis(S(u, "aus")), U: u)).ToList();
-                foreach (var g in gibt) gibtAlle.Add(g.Typ);
-                var akteur = wirksam.FirstOrDefault(an => _akteure.FirstOrDefault(a => S(a, "name") == an) is { } a
-                    && gibt.All(g => L(a, "darf").Any(d => Basis(d) == g.Typ)));
-                if (akteur == null && cl != null && gibt.Count > 0)
-                    qbef.Add($"kein Akteur von {S(cl, "name")}{(token.Length > 0 ? " unter dem Token " + token : "")} darf, was sie gibt ({string.Join(", ", gibt.Select(g => g.Typ).Distinct())})");
-                var w = werteQuellen[qname] as JsonObject ?? new JsonObject();
-                if (qa != null)
-                {
-                    var felder = QuellartFelder(qa).Select(x => x.Feld).ToHashSet(StringComparer.Ordinal);
-                    foreach (var (k, _) in w)
-                        if (!QuelleKonfig.Rahmenfelder.Contains(k) && !felder.Contains(k))
-                            qbef.Add($"„{k}“ ist kein Wert von {art} (Felder: {string.Join(", ", felder.Order(StringComparer.Ordinal).DefaultIfEmpty("keine"))})");
-                    if (B(qa, "annahme"))
-                    {
-                        if (AppPort(i) <= 0) qbef.Add($"{art} nimmt an — die Instanz braucht einen Port, auf dem ihr Rechnerdienst annimmt");
-                        var pfad = Annahmevertrag.Normal(WertText(w[Annahmevertrag.Pfad]));
-                        if (pfad.Length == 0) qbef.Add($"der Wert „{Annahmevertrag.Pfad}“ fehlt — unter ihm nimmt der Rechnerdienst an (POST {Annahmevertrag.Route}/<{Annahmevertrag.Pfad}>)");
-                        else if (pfade.TryGetValue(pfad, out var mit) && mit.Count > 1)
-                            qbef.Add($"Pfad „{pfad}“ nennen mehrere Quellen ({string.Join(", ", mit)}) — ein Pfad gehört je Umgebung genau einer");
-                    }
-                }
-                // Die wichtigsten Werte: die gesetzten Felder der Konfig der Quellart in ihrer Reihenfolge, höchstens zwei — ein Schlüssel nur verdeckt.
-                var kurz = (qa == null ? [] : QuellartFelder(qa)).Where(f => w[f.Feld] != null).Take(2)
-                    .Select(f => (JsonNode)(f.Feld + ": " + (f.Feld == Annahmevertrag.Schluessel ? "•••" : WertText(w[f.Feld])))).ToArray();
-                var qo = new JsonObject
-                {
-                    ["name"] = qname, ["quellart"] = art, ["akteur"] = akteur ?? "", ["annahme"] = qa != null && B(qa, "annahme"),
-                    ["gibt"] = new JsonArray(gibt.Select(g => (JsonNode)new JsonObject
-                        { ["typ"] = g.Typ, ["uebersetzung"] = S(g.U, "name"), ["karte"] = "ue:" + S(g.U, "_id") }).ToArray()),
-                    ["kurz"] = new JsonArray(kurz), ["befunde"] = Arr(qbef),
-                };
-                if (qa != null && QuellartKarte(qa) is { } qk) qo["quellartKarte"] = qk;
-                quellen.Add(qo);
-                if (akteur != null && _akteure.FirstOrDefault(a => S(a, "name") == akteur) is { } ak)
-                    foreach (var typ in gibt.Select(g => L(ak, "darf").First(d => Basis(d) == g.Typ)).Distinct())
-                        kanten.Add(new JsonObject
-                        {
-                            ["von"] = "re:" + rechner, ["nach"] = "akt:" + S(ak, "_id") + "|aus", ["typ"] = typ, ["art"] = "eingang", ["eingang"] = name + "/" + qname,
-                        });
-            }
-            // Was die App selbst sendet: die Commands der Akteure ihres Clients ohne die, die ihre Quellen geben.
-            var selbst = _akteure.Where(a => verk.Contains(S(a, "name"))).SelectMany(a => L(a, "darf")).Where(t => Sorte(t) == "command")
-                .Select(Basis).Distinct().Count(t => !gibtAlle.Contains(t));
             var start = i[nameof(AppInstanzKonfig.Start)] as JsonObject;
-            var o = new JsonObject
+            apps[name] = new JsonObject
             {
                 ["app"] = appName, ["appKarte"] = ap == null ? "" : "ap:" + S(ap, "_id"),
                 ["client"] = cl == null ? "" : S(cl, "name"), ["clientKarte"] = cl == null ? "" : "cl:" + S(cl, "_id"),
                 ["rechner"] = rechner, ["port"] = AppPort(i), ["token"] = token,
                 ["start"] = start == null ? "" : WertText(start["Skript"]) is { Length: > 0 } sk ? sk : WertText(start["Projekt"]),
-                ["quellen"] = quellen, ["selbst"] = selbst, ["befunde"] = Arr(befunde),
+                ["befunde"] = Arr(befunde),
             };
-            apps[name] = o;
             if (cl != null && pool.Contains(rechner))
                 kanten.Add(new JsonObject { ["von"] = "re:" + rechner, ["nach"] = "cl:" + S(cl, "_id"), ["typ"] = appName, ["art"] = "app", ["app"] = name });
         }
+        var funktionen = FunktionsInstanzenJson(inhalt, tokens, pool, rechnerBefunde, kanten);
         var karten = new JsonArray(pool.Select(r => (JsonNode)new JsonObject
         {
             ["id"] = "re:" + r, ["karte"] = "", ["art"] = "rechner", ["name"] = r, ["spalte"] = "rechner", ["ports"] = new JsonArray(),
         }).ToArray());
-        return (apps, karten, kanten);
+        return (apps, funktionen, karten, kanten);
+    }
+
+    /// <summary>Die Instanzen der Funktionen ohne Eingang einer Umgebung roh: Name → Inhalt (nur Objekte).</summary>
+    private static IEnumerable<(string Name, JsonObject Inhalt)> FunktionenRoh(JsonObject inhalt) =>
+        Eintraege(inhalt[UmgebungsAbschnitte.Funktionen] as JsonObject).Where(e => e.Value is JsonObject).Select(e => (e.Key, (JsonObject)e.Value!));
+
+    /// <summary>Der Rechner der Instanz einer Funktion ohne Eingang (ohne Angabe <c>localhost</c>, wie im Lader).</summary>
+    private static string FunktionsRechner(JsonObject i) =>
+        WertText(i[nameof(FunktionsInstanzKonfig.Rechner)]) is { Length: > 0 } r ? r : Rechnerregeln.Standard;
+
+    /// <summary>Der Port der Instanz einer Funktion ohne Eingang (0 = keiner).</summary>
+    private static int FunktionsPort(JsonObject i) => int.TryParse(WertText(i[nameof(FunktionsInstanzKonfig.Port)]), out var p) ? p : 0;
+
+    /// <summary>
+    /// <c>flaeche.rechner[Umgebung].funktionen</c>: je Instanz einer Funktion ohne Eingang die Funktion, Rechner, Token, der abgeleitete Akteur, je Meldung
+    /// ihre Übersetzungen (nach dem Typ) und die ersten Werte, mit den Befunden des Starts. Die Kanten Meldung → Übersetzung kommen in <paramref name="kanten"/>.
+    /// </summary>
+    private JsonObject FunktionsInstanzenJson(JsonObject inhalt, Dictionary<string, List<string>>? tokens, IReadOnlyCollection<string> pool,
+        IReadOnlyList<Rechnerbefund> rechnerBefunde, JsonArray kanten)
+    {
+        var aus = new JsonObject();
+        var instanzen = FunktionenRoh(inhalt).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+        // Die Pfade der Annahmen dieser Umgebung (je Pfad die Instanzen, die ihn nennen) — ein Pfad gehört genau einer.
+        var pfade = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var (name, i) in instanzen)
+            if (QuellartNamens(S(i, nameof(FunktionsInstanzKonfig.Funktion))) is { } qa && B(qa, "annahme")
+                && Annahmevertrag.Normal(WertText(i[Annahmevertrag.Pfad])) is { Length: > 0 } p)
+                (pfade.TryGetValue(p, out var l) ? l : pfade[p] = []).Add(name);
+        foreach (var (name, i) in instanzen)
+        {
+            var befunde = rechnerBefunde.Where(b => b.Karte == Rechnerregeln.FunktionsKarte(name)).Select(b => b.Text).ToList();
+            var funktion = S(i, nameof(FunktionsInstanzKonfig.Funktion));
+            var rechner = FunktionsRechner(i);
+            var token = WertText(i[nameof(FunktionsInstanzKonfig.Token)]);
+            var qa = QuellartNamens(funktion);
+            if (funktion.Length == 0) befunde.Add("keine Funktion genannt");
+            else if (qa == null) befunde.Add($"{funktion} ist keine Funktion ohne Eingang (IAsyncEnumerable<T> Auf(CancellationToken) bzw. eine Annahme)");
+            // Wer hineingibt: ein Akteur des Tokens (ohne Tor jeder), der alles darf, was die Übersetzungen machen.
+            IReadOnlyList<string> kandidaten = _akteure.Select(a => S(a, "name")).Order(StringComparer.Ordinal).ToList();
+            if (tokens != null)
+            {
+                if (token.Length == 0) befunde.Add("kein Token — eine Instanz gibt im Namen eines Akteurs hinein (Identitaeten:Tokens)");
+                else if (!tokens.TryGetValue(token, out var ta)) befunde.Add($"das Token „{token}“ gibt es nicht (Identitaeten:Tokens)");
+                else kandidaten = ta;
+            }
+            var meldet = new JsonArray();
+            var ziele = new List<string>();
+            foreach (var m in qa == null ? [] : Meldet(qa))
+            {
+                var us = _uebersetzungen.Where(u => Basis(S(u, "ein")) == Basis(m)).ToList();
+                if (us.Count == 0) befunde.Add($"keine Übersetzung nimmt {m} — class {m}_{{Command}}_1({m} source) : ITranslate<{m}, {{Command}}>");
+                ziele.AddRange(us.Select(u => Basis(S(u, "aus"))));
+                meldet.Add(new JsonObject
+                {
+                    ["typ"] = m,
+                    ["uebersetzungen"] = new JsonArray(us.Select(u => (JsonNode)new JsonObject
+                        { ["name"] = S(u, "name"), ["karte"] = "ue:" + S(u, "_id"), ["ziel"] = Basis(S(u, "aus")) }).ToArray()),
+                });
+                if (pool.Contains(rechner))
+                    foreach (var u in us)
+                        kanten.Add(new JsonObject
+                        {
+                            ["von"] = "re:" + rechner, ["nach"] = "ue:" + S(u, "_id"), ["typ"] = S(u, "ein"), ["art"] = "eingang", ["eingang"] = name,
+                        });
+            }
+            var akteur = kandidaten.FirstOrDefault(an => _akteure.FirstOrDefault(a => S(a, "name") == an) is { } a
+                && ziele.All(z => L(a, "darf").Any(d => Basis(d) == z)));
+            if (akteur == null && ziele.Count > 0)
+                befunde.Add($"kein Akteur{(token.Length > 0 ? " des Tokens " + token : "")} darf, was sie hineingibt ({string.Join(", ", ziele.Distinct())})");
+            else if (akteur != null && kandidaten.Count(an => _akteure.FirstOrDefault(a => S(a, "name") == an) is { } a
+                         && ziele.All(z => L(a, "darf").Any(d => Basis(d) == z))) > 1)
+                befunde.Add($"mehrere Akteure{(token.Length > 0 ? " des Tokens " + token : "")} dürfen, was sie hineingibt — es gibt {akteur} hinein (der erste)");
+            if (qa != null)
+            {
+                var felder = QuellartFelder(qa).Select(x => x.Feld).ToHashSet(StringComparer.Ordinal);
+                foreach (var (k, _) in i)
+                    if (!FunktionsInstanzKonfig.Rahmenfelder.Contains(k) && !felder.Contains(k))
+                        befunde.Add($"„{k}“ ist kein Wert von {funktion} (Felder: {string.Join(", ", felder.Order(StringComparer.Ordinal).DefaultIfEmpty("keine"))})");
+                if (B(qa, "annahme"))
+                {
+                    if (FunktionsPort(i) <= 0) befunde.Add($"{funktion} nimmt an — die Instanz braucht einen Port, auf dem ihr Rechnerdienst annimmt");
+                    var pfad = Annahmevertrag.Normal(WertText(i[Annahmevertrag.Pfad]));
+                    if (pfad.Length == 0) befunde.Add($"der Wert „{Annahmevertrag.Pfad}“ fehlt — unter ihm nimmt der Rechnerdienst an (POST {Annahmevertrag.Route}/<{Annahmevertrag.Pfad}>)");
+                    else if (pfade.TryGetValue(pfad, out var mit) && mit.Count > 1)
+                        befunde.Add($"Pfad „{pfad}“ nennen mehrere Instanzen ({string.Join(", ", mit)}) — ein Pfad gehört je Umgebung genau einer");
+                }
+            }
+            // Die wichtigsten Werte: die gesetzten Felder der Konfig der Funktion in ihrer Reihenfolge, höchstens zwei — ein Schlüssel nur verdeckt.
+            var kurz = (qa == null ? [] : QuellartFelder(qa)).Where(f => i[f.Feld] != null).Take(2)
+                .Select(f => (JsonNode)(f.Feld + ": " + (f.Feld == Annahmevertrag.Schluessel ? "•••" : WertText(i[f.Feld])))).ToArray();
+            var o = new JsonObject
+            {
+                ["funktion"] = funktion, ["rechner"] = rechner, ["token"] = token, ["port"] = FunktionsPort(i), ["akteur"] = akteur ?? "",
+                ["annahme"] = qa != null && B(qa, "annahme"), ["meldet"] = meldet, ["kurz"] = new JsonArray(kurz), ["befunde"] = Arr(befunde),
+            };
+            if (qa != null && QuellartKarte(qa) is { } qk) o["funktionsKarte"] = qk;
+            aus[name] = o;
+        }
+        return aus;
     }
 
     /// <summary>
-    /// Die Befunde der Kanten aus App-Instanzen für die Paritätsprüfung: jede beginnt an einem Rechner des Pools und endet an einer Client-Karte bzw. an
-    /// einem Port des Akteurs.
+    /// Die Befunde der Kanten aus Instanzen für die Paritätsprüfung: jede beginnt an einem Rechner des Pools und endet an einer Client-Karte bzw. am
+    /// Eingang einer Übersetzung.
     /// </summary>
     private IEnumerable<(string Schweregrad, string Meldung)> AppKantenBefunde(FlaechenBild f)
     {
@@ -185,7 +212,7 @@ public sealed partial class Sicht
                 if (!rechner.Contains(S(k, "von"))) yield return ("error", $"Fläche ({umgebung}): {S(k, "art")} von {S(k, "von")} ohne Rechner-Karte");
                 var ok = S(k, "art") == "app"
                     ? karte.TryGetValue(S(k, "nach"), out var c) && c.Art == "client"
-                    : karte.TryGetValue(S(k, "nach"), out var a) && a.Ports.Any(p => p.Richtung == "aus" && p.Typ == S(k, "typ"));
+                    : karte.TryGetValue(S(k, "nach"), out var a) && a.Art == "uebersetzung" && a.Ports.Any(p => p.Richtung == "ein" && p.Typ == S(k, "typ"));
                 if (!ok) yield return ("error", $"Fläche ({umgebung}): {S(k, "art")} {S(k, "app")}{S(k, "eingang")} endet an {S(k, "nach")} ohne Karte bzw. Port {S(k, "typ")}");
             }
         }

@@ -31,8 +31,7 @@ public class ClientVertragTests
     [Fact]
     public void Die_Clients_der_Domaene_stehen_in_der_Tabelle()
     {
-        GeneratedClientVertraege.Alle.Keys.Should().BeEquivalentTo("KlassifikationsWorker", "TrainingsWorker", "ReaktionsWorker", "Arbeitsplatz", "Linienrechner");
-        C("Linienrechner").Verkoerpert.Should().Equal("KameraSystem", "ein Client ohne Leitung: seine Eingänge sind Quellen");
+        GeneratedClientVertraege.Alle.Keys.Should().BeEquivalentTo("KlassifikationsWorker", "TrainingsWorker", "ReaktionsWorker", "Arbeitsplatz");
         C("ReaktionsWorker").Verkoerpert.Should().BeEquivalentTo("Datensatzpfleger", "Teilmelder");
         C("KlassifikationsWorker").Verkoerpert.Should().Equal("Klassifizierer");
         C("KlassifikationsWorker").Typ.Should().Be(typeof(Domain.Akteure.KlassifikationsWorker), "der Client ist ein Record");
@@ -40,17 +39,13 @@ public class ClientVertragTests
     }
 
     [Fact]
-    public void Je_App_ein_Vertrag_mit_ihrem_Client_und_ohne_die_Nachrichten_ihrer_Quellen()
+    public void Je_App_ein_Vertrag_mit_ihrem_Client()
     {
-        GeneratedAppVertraege.Alle.Keys.Should().BeEquivalentTo("ArbeitsplatzApp", "KlassifikationsApp", "TrainingsApp", "ReaktionsApp", "KameraApp");
+        GeneratedAppVertraege.Alle.Keys.Should().BeEquivalentTo("ArbeitsplatzApp", "KlassifikationsApp", "TrainingsApp", "ReaktionsApp");
         App("KlassifikationsApp").Client.Should().Be("KlassifikationsWorker");
         App("KlassifikationsApp").Verkoerpert.Should().Equal("Klassifizierer", "die App spricht für die Akteure ihres Clients");
         App("KlassifikationsApp").Typ.Should().Be(typeof(Domain.Akteure.KlassifikationsApp));
-        App("KameraApp").Client.Should().Be("Linienrechner");
-        App("KameraApp").Hash.Should().NotBe(App("KlassifikationsApp").Hash);
-        // Die Kamera-App erzeugt LiesBild über ihre Quelle — ihr Vertrag sendet nichts (je Nachricht entweder die App oder Quellen).
-        var kanon = Abstractions.Clientvertragsregeln.ClientKanon("KameraApp", ["KameraSystem"], [], [], []);
-        App("KameraApp").Hash.Should().Be(Abstractions.Clientvertragsregeln.Hash(kanon));
+        App("TrainingsApp").Hash.Should().NotBe(App("KlassifikationsApp").Hash);
     }
 
     [Fact]

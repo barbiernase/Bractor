@@ -5,8 +5,7 @@ namespace Infrastructure.Akteure;
 /// <summary>
 /// EIN Vertrag an der Leitung — ein Client (<c>IClient</c>, <c>docs/konzept-akteure.md</c> §4, generiert in <see cref="GeneratedClientVertraege"/>)
 /// bzw. eine App, die einen Client umsetzt (<c>IApp&lt;TClient&gt;</c>, generiert in <see cref="GeneratedAppVertraege"/>, gegen die der Handshake
-/// prüft). Er nennt nur, wen er verkörpert; was über die Leitung geht, sind die <c>IDarf</c> und <c>IHoert</c> dieser Akteure (bei einer App ohne
-/// die Nachrichten ihrer Quellen — das hält ihr Code ein, CQRS095).
+/// prüft). Er nennt nur, wen er verkörpert; was über die Leitung geht, sind die <c>IDarf</c> und <c>IHoert</c> dieser Akteure.
 /// </summary>
 /// <param name="Name">Handshake-Name (der Record-Name).</param>
 /// <param name="Typ">Der Record (Client bzw. App).</param>
@@ -16,9 +15,6 @@ public sealed record ClientVertrag(string Name, Type Typ, string Hash, IReadOnly
 {
     /// <summary>Bei einer App: der Client, den sie umsetzt; bei einem Client er selbst.</summary>
     public string Client { get; init; } = Name;
-
-    /// <summary>Bei einer App: ihre Quellen (je Parameter <c>[Uebersetzt&lt;U&gt;] Quellart Name</c>); sonst keine.</summary>
-    public IReadOnlyList<AppQuelle> Quellen { get; init; } = [];
 
     /// <summary>
     /// Die Befugnisse einer Sitzung, die diesen Client spricht — <b>verkörperte Akteure ∩ Akteure des Tokens</b>, für beide Richtungen: hinein (IDarf)
@@ -40,10 +36,3 @@ public sealed record ClientVertrag(string Name, Type Typ, string Hash, IReadOnly
         { VertragTyp = Typ, VertragHash = Hash, Teile = teile };
     }
 }
-
-/// <summary>
-/// Eine Quelle einer App (generiert aus <c>record X([Uebersetzt&lt;U&gt;] Quellart Name, …) : IApp&lt;TClient&gt;</c>): der Name des Parameters (Schlüssel
-/// ihrer Werte in der App-Instanz), die Quellart (Klassenname) und die Übersetzungen der Akteur-Seite (Klassennamen), die aus ihren Meldungen Nachrichten
-/// des Clients machen.
-/// </summary>
-public sealed record AppQuelle(string Name, string Quellart, IReadOnlyList<string> Uebersetzungen);

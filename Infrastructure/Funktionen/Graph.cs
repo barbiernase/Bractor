@@ -7,7 +7,7 @@ namespace Infrastructure.Funktionen;
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // GRAPHEN UND INSTANZEN (docs/04 §4.4): ein Graph ist eine Blaupause (generiert aus dem Record, GeneratedGraphen) — Knoten, ihre Wegtabelle aus
 // den [Von], Köpfe. Er läuft erst als INSTANZ: eine Datei je Instanz in der Umgebung (umgebungen/<name>/graphen/<instanz>.json) mit dem Graphen, bei einem
-// Strängen und je Knoten seinen Werten. Je Umgebung läuft ein Graph genau einmal; eine Quelle ist kein Knoten, sie ist eine Quelle einer App.
+// Strängen und je Knoten seinen Werten. Je Umgebung läuft ein Graph genau einmal; eine Funktion ohne Eingang ist kein Knoten, sie läuft als eigene Instanz (FunktionsInstanzen).
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 
 /// <summary>

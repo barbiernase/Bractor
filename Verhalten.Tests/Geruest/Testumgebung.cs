@@ -62,15 +62,16 @@ public sealed class Testumgebung
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand($"drop database if exists \"{u.Datenbank}\" with (force)", conn);
         await cmd.ExecuteNonQueryAsync();
-        // Eine Umgebung ist ein Ordner (docs/06 §6.5): umgebung.json, je Instanz eines Graphen eine Datei in graphen/, je App-Instanz eine in apps/.
+        // Eine Umgebung ist ein Ordner (docs/06 §6.5): umgebung.json, je Instanz eines Graphen eine Datei in graphen/, je Instanz einer Funktion ohne
+        //   Eingang eine in funktionen/.
         var ordner = Path.Combine(u.Verzeichnis, u.Name);
         Directory.CreateDirectory(Path.Combine(ordner, "graphen"));
         await File.WriteAllTextAsync(Path.Combine(ordner, "umgebung.json"), u.Json().ToJsonString(new() { WriteIndented = true }));
         foreach (var (instanz, inhalt) in u.Instanzen())
             await File.WriteAllTextAsync(Path.Combine(ordner, "graphen", instanz + ".json"), inhalt.ToJsonString(new() { WriteIndented = true }));
-        Directory.CreateDirectory(Path.Combine(ordner, "apps"));
-        foreach (var (instanz, inhalt) in u.Apps())
-            await File.WriteAllTextAsync(Path.Combine(ordner, "apps", instanz + ".json"), inhalt.ToJsonString(new() { WriteIndented = true }));
+        Directory.CreateDirectory(Path.Combine(ordner, "funktionen"));
+        foreach (var (instanz, inhalt) in u.Funktionen())
+            await File.WriteAllTextAsync(Path.Combine(ordner, "funktionen", instanz + ".json"), inhalt.ToJsonString(new() { WriteIndented = true }));
         return u;
     }
 
@@ -116,28 +117,22 @@ public sealed class Testumgebung
     }
 
     /// <summary>
-    /// Die App-Instanzen: die Kamera-App (sie setzt den Linienrechner um, der das Kamerasystem verkörpert) auf dem ersten Host — ihre Quelle ist ein
-    /// Dateiwächter auf dem Quell-Verzeichnis; was er findet, gibt das Kamerasystem als LiesBild in die Bildaufbereitung.
+    /// Die Instanzen der Funktionen ohne Eingang: ein Dateiwächter auf dem ersten Host, mit dem Token des Kamerasystems, auf dem Quell-Verzeichnis; was er
+    /// findet, macht die Übersetzung zu LiesBild für die Bildaufbereitung.
     /// </summary>
-    private IEnumerable<(string Instanz, JsonObject Inhalt)> Apps()
+    private IEnumerable<(string Instanz, JsonObject Inhalt)> Funktionen()
     {
         if (Anwendung == Anwendung.Pruefdomaene) yield break;
         yield return ("linie1", new JsonObject
         {
-            ["App"] = "KameraApp", ["Rechner"] = Hostlauf.Rechner1, ["Token"] = TokenKamera,
-            ["Quellen"] = new JsonObject
-            {
-                ["Kamera"] = new JsonObject
-                {
-                    ["Pfad"] = Quellpfad, ["Muster"] = new JsonArray("*.tiff"), ["Intervall"] = "00:00:01", ["Fertig"] = "Stabil", ["Fenster"] = "00:00:01",
-                    ["Kennung"] = "NameGroesse",
-                },
-            },
+            ["Funktion"] = "Dateiwaechter", ["Rechner"] = Hostlauf.Rechner1, ["Token"] = TokenKamera,
+            ["Pfad"] = Quellpfad, ["Muster"] = new JsonArray("*.tiff"), ["Intervall"] = "00:00:01", ["Fertig"] = "Stabil", ["Fenster"] = "00:00:01",
+            ["Kennung"] = "NameGroesse",
         });
     }
 
-    /// <summary>Die Instanzen der Graphen (je Graph eine): die Bildaufbereitung mit ihrem Ausgabe-Pfad; was der Dateiwächter findet, gibt der Eingang des
-    /// Linienrechners hinein (<see cref="Apps"/>), die Arbeit der Akteure kommt ohne Datei dazu.</summary>
+    /// <summary>Die Instanzen der Graphen (je Graph eine): die Bildaufbereitung mit ihrem Ausgabe-Pfad; was der Dateiwächter findet, gibt seine Instanz
+    /// hinein (<see cref="Funktionen"/>), die Arbeit der Akteure kommt ohne Datei dazu.</summary>
     private IEnumerable<(string Instanz, JsonObject Inhalt)> Instanzen()
     {
         if (Anwendung == Anwendung.Pruefdomaene)

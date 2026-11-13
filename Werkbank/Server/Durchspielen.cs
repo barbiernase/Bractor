@@ -52,20 +52,19 @@ public sealed partial class Durchspielen(WerkbankServer werkbank)
         tokens = werkbank.Umgebungen.Tokens(werkbank.Aktiv).Select(t => new { token = t.Key, akteure = t.Value }).ToList(),
     };
 
-    // ── Datei in den Pfad einer Quelle legen (ein Dateiwächter einer App-Instanz) ──
+    // ── Datei in den Pfad eines Dateiwächters legen (die Instanz einer Funktion ohne Eingang) ──
 
-    /// <summary>Der Pfad, den der Dateiwächter der Quelle <paramref name="quelle"/> der App-Instanz <paramref name="instanz"/> in der gewählten Umgebung beobachtet.</summary>
-    public string? EingangsPfad(string instanz, string quelle)
-        => werkbank.Umgebungen.EingangsPfade(werkbank.Aktiv, werkbank.Quellart).GetValueOrDefault(Umgebungen.EingangsSchluessel(instanz, quelle));
+    /// <summary>Der Pfad, den die Dateiwächter-Instanz <paramref name="instanz"/> in der gewählten Umgebung beobachtet.</summary>
+    public string? EingangsPfad(string instanz) => werkbank.Umgebungen.EingangsPfade(werkbank.Aktiv).GetValueOrDefault(instanz);
 
     /// <summary>
-    /// Legt eine Datei in den Pfad der Quelle — fertig geschrieben (erst daneben, dann umbenannt), damit der Dateiwächter nie eine halbe sieht.
-    /// Gemeldet wird sie vom ECHTEN Dateiwächter im Host, nicht von hier.
+    /// Legt eine Datei in den Pfad der Instanz — fertig geschrieben (erst daneben, dann umbenannt), damit der Dateiwächter nie eine halbe sieht.
+    /// Gemeldet wird sie vom ECHTEN Dateiwächter im Rechnerdienst, nicht von hier.
     /// </summary>
-    public async Task<object> LegeAbAsync(string instanz, string quelle, string dateiname, Stream inhalt, CancellationToken ct)
+    public async Task<object> LegeAbAsync(string instanz, string dateiname, Stream inhalt, CancellationToken ct)
     {
-        var pfad = EingangsPfad(instanz, quelle) ?? throw new InvalidOperationException(
-            $"Umgebung {werkbank.Aktiv}: die App-Instanz {instanz} hat keine Quelle {quelle} mit {Umgebungen.DateiQuellart} und Pfad.");
+        var pfad = EingangsPfad(instanz) ?? throw new InvalidOperationException(
+            $"Umgebung {werkbank.Aktiv}: {instanz} ist keine Instanz von {Umgebungen.Dateiwaechter} mit Pfad.");
         var name = Path.GetFileName(dateiname);
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Dateiname fehlt.");
         Directory.CreateDirectory(pfad);
@@ -76,9 +75,8 @@ public sealed partial class Durchspielen(WerkbankServer werkbank)
         var ziel = Path.Combine(pfad, name);
         File.Move(zwischen, ziel, overwrite: true);
         var groesse = new FileInfo(ziel).Length;
-        var schluessel = Umgebungen.EingangsSchluessel(instanz, quelle);
-        werkbank.Fortschritt.Melde("datei", new { eingang = schluessel, ziel, groesse });
-        return new { ok = true, eingang = schluessel, ziel, groesse, hostLaeuft = werkbank.Host.Laeuft };
+        werkbank.Fortschritt.Melde("datei", new { eingang = instanz, ziel, groesse });
+        return new { ok = true, eingang = instanz, ziel, groesse, hostLaeuft = werkbank.Host.Laeuft };
     }
 
     // ── ⏩ Uhr vorstellen ──

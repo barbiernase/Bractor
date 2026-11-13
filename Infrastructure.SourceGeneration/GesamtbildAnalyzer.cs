@@ -27,6 +27,8 @@ namespace Infrastructure.SourceGeneration;
 ///   in einem anderen steht, gibt seine Ausgänge dem äußeren — dort wird geprüft.</item>
 /// <item>CQRS123 (GR-UEBERSETZUNG-ANTWORT; Fehler) — eine Antwort-Übersetzung nimmt ein Event, das kein <c>Decide</c> eines Commands ausgeben kann,
 ///   den eine Übersetzung erzeugt: diese Antwort käme nie.</item>
+/// <item>CQRS126 (GR-MELDUNG; Warnung) — eine Funktion ohne Eingang der Anwendung meldet etwas, das keine Übersetzung nimmt: eine Instanz von ihr gäbe es
+///   nie hinein (welche Instanzen laufen, sagt die Umgebung — der Start prüft es je Instanz). Die Funktionen des Frameworks (Core) zählen nicht.</item>
 /// <item>CQRS124 (GR-FAEHIGKEIT; Fehler) — eine Funktion in einem Graphen der Anwendung nimmt eine Lese-Fähigkeit, die kein Store der Anwendung umsetzt
 ///   (etwa eine, die ein Katalog deklariert): sie bekäme zur Laufzeit nichts.</item>
 /// </list>
@@ -38,7 +40,7 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
 {
     public const string QueryId = "CQRS084", AusgangOffenId = "CQRS085", EingangOffenId = "CQRS086",
         AntwortOhneCommandId = "CQRS108", EmpfaengerId = "CQRS116", OhneGraphId = "CQRS117", VerlaesstId = Uebersetzungsform.Verlassen,
-        UebersetzteAntwortId = Uebersetzungsform.Antwort, FaehigkeitOhneStoreId = "CQRS124";
+        UebersetzteAntwortId = Uebersetzungsform.Antwort, FaehigkeitOhneStoreId = "CQRS124", MeldungOhneUebersetzungId = "CQRS126";
 
     private static DiagnosticDescriptor D(string id, string titel, string text, DiagnosticSeverity s) =>
         new(id, titel, text, "CQRS.Gesamtbild", s, isEnabledByDefault: true);
@@ -73,8 +75,13 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
         "'{0}': {1} aus dem Katalog {2} verlässt den Graphen (von {3}), und keine Übersetzung nimmt ihn — übersetze ihn in der Domäne "
         + "(class …(…) : ITranslate<{1}, …>) oder lass ihn den Kopf eines Graphen nehmen (GR-UEBERSETZUNG)", DiagnosticSeverity.Error);
 
+    private static readonly DiagnosticDescriptor MeldungOhneUebersetzung = D(MeldungOhneUebersetzungId, "Meldung ohne Übersetzung",
+        "'{0}': die Funktion ohne Eingang meldet {1}, aber keine Übersetzung nimmt es — eine Instanz von ihr gäbe es nie hinein; übersetze es "
+        + "(class …(…) : ITranslate<{1}, …>) in einen Command (GR-MELDUNG)", DiagnosticSeverity.Warning);
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        ImmutableArray.Create(Query, AusgangOffen, EingangOffen, AntwortOhneCommand, UebersetzteAntwort, FaehigkeitOhneStore, Empfaenger, OhneGraph, Verlaesst);
+        ImmutableArray.Create(Query, AusgangOffen, EingangOffen, AntwortOhneCommand, UebersetzteAntwort, FaehigkeitOhneStore, Empfaenger, OhneGraph, Verlaesst,
+            MeldungOhneUebersetzung);
 
     /// <summary>Die Rollen-Marker, deren Implementierung eine Assembly zur Domäne macht (wie die Projektlage des Extractors).</summary>
     private static readonly string[] DomaenenRollen =
@@ -278,10 +285,16 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
                     hier.Count == 0 ? "keine Übersetzung nimmt ihn und kein Graph am Kopf" : "mehrere Graphen nehmen ihn am Kopf (" + string.Join(", ", hier) + ")"));
         }
 
-        // GR-GRAPH-KNOTEN: eine Funktion ohne Graph läuft nie.
+        // GR-GRAPH-KNOTEN: eine Funktion ohne Graph läuft nie — außer einer ohne Eingang: sie läuft als Instanz auf einem Rechner.
         var knoten = new HashSet<string>(graphen.SelectMany(g => g.Knoten).Select(k => N(k.Typ)));
-        foreach (var f in typen.Where(t => t.TypeKind == TypeKind.Class && !t.IsAbstract && Funktionsform.IstFunktion(t) && !knoten.Contains(N(t))))
+        foreach (var f in typen.Where(t => t.TypeKind == TypeKind.Class && !t.IsAbstract && Funktionsform.IstFunktion(t) && !Funktionsform.IstOhneEingang(t)
+                     && !knoten.Contains(N(t))))
             ctx.ReportDiagnostic(Diagnostic.Create(OhneGraph, Location.None, f.Name));
+
+        // GR-MELDUNG: was eine Funktion ohne Eingang der Anwendung meldet, nimmt eine Übersetzung.
+        foreach (var f in typen.Where(t => t.TypeKind == TypeKind.Class && !t.IsAbstract && t.ContainingAssembly?.Name != "Core" && Funktionsform.IstOhneEingang(t)))
+            foreach (var m in Funktionsform.Lies(f).Meldet.Where(m => !Uebersetzt(m)))
+                ctx.ReportDiagnostic(Diagnostic.Create(MeldungOhneUebersetzung, Location.None, f.Name, m.Name));
     }
 
     private static bool Ist(ITypeSymbol t, INamedTypeSymbol i) =>

@@ -10,18 +10,16 @@ using FluentAssertions;
 using Infrastructure.Akteure;
 using Infrastructure.Eingaenge;
 using Infrastructure.Funktionen;
-using Infrastructure.Quellen;
-using Client.Infrastructure.Quellen;
+using Client.Infrastructure.Instanzen;
 using Infrastructure.Umgebung;
 using Xunit;
 using A = Infrastructure.Komposition.Anwendung;
-using QuellEingaenge = Infrastructure.Quellen.Eingaenge;
 
-namespace Infrastructure.Pruefstand.Quellen;
+namespace Infrastructure.Pruefstand.Instanzen;
 
 /// <summary>
-/// Die ANNAHME (docs/04 §4.7, docs/10 E18): eine annehmende Quellart (<c>IAnnahme&lt;Aufruf&gt;</c>, der Webhook) lauscht nicht — der
-/// Rechnerdienst ihrer App-Instanz nimmt ihre Aufrufe auf dem Port der Instanz an, übersetzt sie und gibt sie über dieselbe <see cref="Hineingabe"/> über die
+/// Die ANNAHME (docs/04 §4.7): eine annehmende Funktion ohne Eingang (<c>IAnnahme&lt;Aufruf&gt;</c>, der Webhook) rechnet nicht — der Rechnerdienst
+/// ihrer Instanz nimmt ihre Aufrufe auf dem Port der Instanz an, übersetzt sie nach dem Typ und gibt sie über dieselbe <see cref="Hineingabe"/> über die
 /// Leitung hinein wie ein Läufer. Bewiesen: der Start prüft Pfad (Pflicht, eindeutig) und Port; ein Aufruf ohne passenden Pfad, auf fremdem Port, mit
 /// falschem Schlüssel oder ohne Kennung kommt nicht hinein; 202 erst nach der Quittung; dieselbe Kennung zweimal ergibt dieselben Ids; ohne Verbindung oder
 /// wenn das Hineingeben scheitert, heißt es „später“.
@@ -32,9 +30,9 @@ public class AnnahmeTests
     private sealed record Buche(Id<Ziel> AggregateId, string Inhalt) : ICommand<Ziel>;
 
     private static readonly Id<Ziel> Konto = Id<Ziel>.Neu();
-    private const string Client = "Lieferportal", Akteur = "Lieferant", Instanz = "bildaufbereitung";
+    private const string Akteur = "Lieferant";
 
-    /// <summary>Der Webhook, wie der Generator ihn in die Tabelle der Bausteine schreibt (die Beispielanwendung kennt die Quellarten des Frameworks).</summary>
+    /// <summary>Der Webhook, wie der Generator ihn in die Tabelle der Bausteine schreibt (die Beispielanwendung kennt die Funktionen des Frameworks).</summary>
     private static FunktionsBaustein Webhook => A.Funktionen.Bausteine.Single(b => b.Name == "Webhook");
 
     private static readonly UebersetzungPlan Buchen = new("Aufruf_Buche_1", typeof(Aufruf), typeof(Buche), x => new Buche(Konto, ((Aufruf)x).Inhalt));
@@ -44,33 +42,30 @@ public class AnnahmeTests
     private static AkteurRechte Lieferant => new(Akteur, typeof(object), new HashSet<Type> { typeof(Buche), typeof(LiesBild) }, new HashSet<Type>(),
         new HashSet<Type>(), new HashSet<Type>());
 
-    /// <summary>Eine App des Lieferportals mit dem Webhook als Quelle <c>Haken</c> (wie der Generator sie in die Tabelle der Apps schreibt).</summary>
-    private static ClientVertrag LieferApp => new("LieferApp", typeof(object), "h", [Akteur])
-        { Client = Client, Quellen = [new AppQuelle("Haken", "Webhook", ["Aufruf_Buche_1"])] };
-
-    private static AppInstanzKonfig Haken(string? pfad = "lieferant", string? schluessel = null, string rechner = "r1", int port = 5300)
+    /// <summary>Eine Instanz des Webhooks mit Pfad, Schlüssel, Rechner und Port.</summary>
+    private static FunktionsInstanzKonfig Haken(string? pfad = "lieferant", string? schluessel = null, string rechner = "r1", int port = 5300)
     {
-        var q = new QuelleKonfig();
-        if (pfad != null) q.Werte[Annahmevertrag.Pfad] = pfad;
-        if (schluessel != null) q.Werte[Annahmevertrag.Schluessel] = schluessel;
-        return new AppInstanzKonfig { App = "LieferApp", Rechner = rechner, Port = port, Quellen = { ["Haken"] = q } };
+        var k = new FunktionsInstanzKonfig { Funktion = "Webhook", Rechner = rechner, Port = port };
+        if (pfad != null) k.Werte[Annahmevertrag.Pfad] = pfad;
+        if (schluessel != null) k.Werte[Annahmevertrag.Schluessel] = schluessel;
+        return k;
     }
 
-    private static QuellEingaenge Aus(params (string Name, AppInstanzKonfig A)[] instanzen) =>
-        QuellEingaenge.Aus(instanzen.ToDictionary(x => x.Name, x => x.A), new Dictionary<string, ClientVertrag> { ["LieferApp"] = LieferApp },
-            A.Funktionen.Bausteine, new Uebersetzungen([Buchen]), new Dictionary<string, AkteurRechte> { [Akteur] = Lieferant }, null);
+    private static FunktionsInstanzen Aus(params (string Name, FunktionsInstanzKonfig K)[] instanzen) =>
+        FunktionsInstanzen.Aus(instanzen.ToDictionary(x => x.Name, x => x.K), A.Funktionen.Bausteine, new Uebersetzungen([Buchen]),
+            new Dictionary<string, AkteurRechte> { [Akteur] = Lieferant }, null);
 
-    private static void Scheitert(Func<QuellEingaenge> aus, string muster, string karte = "eingang:haken/Haken") =>
+    private static void Scheitert(Func<FunktionsInstanzen> aus, string muster, string karte = "funktionsinstanz:haken") =>
         FluentActions.Invoking(aus).Should().Throw<BootFehler>().WithMessage(muster).Which.Karte.Should().Be(karte);
 
-    // ── Der Start (Eingaenge.Aus) ───────────────────────────────────────────────────────────────────────────────────────
+    // ── Der Start (FunktionsInstanzen.Aus) ───────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Der_Webhook_ist_eine_Annahme_die_Aufrufe_meldet_und_nicht_lauscht()
+    public void Der_Webhook_ist_eine_Annahme_die_Aufrufe_meldet_und_nicht_rechnet()
     {
         Webhook.Annahme.Should().BeTrue();
-        Webhook.Quellart.Should().BeTrue();
-        Webhook.Lausche.Should().BeNull("eine Annahme lauscht nicht — ihre Meldungen nimmt der Host an");
+        Webhook.OhneEingang.Should().BeTrue();
+        Webhook.Selbst.Should().BeNull("eine Annahme rechnet nicht — ihre Meldungen nimmt der Rechnerdienst an");
         Webhook.Meldet.Should().Equal(typeof(Aufruf));
     }
 
@@ -81,11 +76,11 @@ public class AnnahmeTests
         e.Annahme.Should().BeTrue();
         e.Rechner.Should().Be("r1", "der Rechner der Instanz");
         e.Port.Should().Be(5300, "auf dem Port der Instanz nimmt ihr Rechnerdienst an");
-        Scheitert(() => Aus(("haken", Haken(port: 0))), "*braucht einen Port*", "appinstanz:haken");
+        Scheitert(() => Aus(("haken", Haken(port: 0))), "*braucht einen Port*");
         e.Akteur.Should().Be(Akteur);
         e.Pfad.Should().Be("lieferant", "ohne führende und folgende Schrägstriche");
         e.Schluessel.Should().Be("geheim");
-        Aus(("haken", Haken())).Lauschende.Should().BeEmpty("eine Annahme hat keinen Läufer");
+        Aus(("haken", Haken())).Rechnende.Should().BeEmpty("eine Annahme hat keinen Läufer");
         Aus(("haken", Haken())).Annehmende.Should().ContainSingle();
     }
 
@@ -95,14 +90,14 @@ public class AnnahmeTests
         Scheitert(() => Aus(("haken", Haken(pfad: null))), "*der Wert „Pfad“ fehlt*");
         Scheitert(() => Aus(("haken", Haken(pfad: " / "))), "*der Wert „Pfad“ fehlt*");
         Scheitert(() => Aus(("haken", Haken(pfad: "lie fer"))), "*ist kein Pfad*");
-        Scheitert(() => Aus(("anderer", Haken("lieferant")), ("haken", Haken("/lieferant"))), "*Pfad „lieferant“ nimmt schon anderer/Haken an*");
+        Scheitert(() => Aus(("anderer", Haken("lieferant")), ("haken", Haken("/lieferant"))), "*Pfad „lieferant“ nimmt schon anderer an*");
         Aus(("anderer", Haken("a")), ("haken", Haken("b"))).Annehmende.Select(e => e.Pfad).Should().Equal("a", "b");
     }
 
     // ── Die Annahme eines Aufrufs (Annahmen.NimmAsync, im Rechnerdienst) ──────────────────────────────────────────────────
 
-    private static EingangPlan Plan(UebersetzungPlan u, string? schluessel = null) =>
-        new("haken", "Haken", Webhook, Akteur, new Dictionary<Type, UebersetzungPlan[]> { [typeof(Aufruf)] = [u] }, new KnotenKonfig(), "r1", "", "lieferant",
+    private static FunktionsInstanz Plan(UebersetzungPlan u, string? schluessel = null) =>
+        new("haken", Webhook, Akteur, new Dictionary<Type, UebersetzungPlan[]> { [typeof(Aufruf)] = [u] }, new KnotenKonfig(), "r1", "", "lieferant",
             schluessel, 5300);
 
     /// <summary>Die Annahme mit einer verbundenen Hineingabe über die Leitung im Speicher.</summary>
@@ -117,14 +112,14 @@ public class AnnahmeTests
     }
 
     [Fact]
-    public async Task Ein_Pfad_ohne_Quelle_ist_404_ein_falscher_Schluessel_401_eine_fehlende_Kennung_400()
+    public async Task Ein_Pfad_ohne_Instanz_ist_404_ein_falscher_Schluessel_401_eine_fehlende_Kennung_400()
     {
         var (a, l, abgabe) = Annahme(Buchen, schluessel: "geheim");
         await using var _ = abgabe;
         (await a.NimmAsync("anderer", 5300, "geheim", "k1", "x", default)).Status.Should().Be(404);
-        (await a.NimmAsync("lieferant", 5301, "geheim", "k1", "x", default)).Status.Should().Be(404, "auf einem anderen Port nimmt diese Quelle nicht an");
+        (await a.NimmAsync("lieferant", 5301, "geheim", "k1", "x", default)).Status.Should().Be(404, "auf einem anderen Port nimmt diese Instanz nicht an");
         (await a.NimmAsync("lieferant", 5300, "falsch", "k1", "x", default)).Status.Should().Be(401);
-        (await a.NimmAsync("lieferant", 5300, null, "k1", "x", default)).Status.Should().Be(401, "die Quelle nennt einen Schlüssel — ohne kommt niemand hinein");
+        (await a.NimmAsync("lieferant", 5300, null, "k1", "x", default)).Status.Should().Be(401, "die Instanz nennt einen Schlüssel — ohne kommt niemand hinein");
         (await a.NimmAsync("lieferant", 5300, "geheim", null, "x", default)).Status.Should().Be(400, "ohne Kennung gäbe es kein „genau einmal“");
         (await a.NimmAsync("lieferant", 5300, "geheim", " ", "x", default)).Status.Should().Be(400);
         l.Abgegeben.Should().BeEmpty("nichts davon kommt hinein");
@@ -143,12 +138,12 @@ public class AnnahmeTests
 
         erste.Status.Should().Be(202);
         erste.Kennung.Should().Be("auftrag-7", "die Antwort nennt die Kennung des Absenders");
-        var element = Kettenvertrag.Element("haken/Haken", new Aufruf("auftrag-7", "{\"n\":1}"));
+        var element = Kettenvertrag.Element("haken", new Aufruf("auftrag-7", "{\"n\":1}"));
         erste.Element.Should().Be(element).And.Be(zweite.Element, "dieselbe Kennung ist dasselbe Element");
         andere.Element.Should().NotBe(element);
         var ids = l.Abgegeben.Select(x => x.Id).ToList();
         ids[0].Should().Be(ids[1], "eine Wiederholung trägt dieselbe Command-Id — die Inbox des Aggregats macht daraus eine Wirkung");
-        ids[0].Should().Be(Kettenvertrag.Befehl(element, "haken/Haken", 0, (IAggregatCommand)l.Abgegeben.First().Command));
+        ids[0].Should().Be(Kettenvertrag.Befehl(element, "haken", 0, (IAggregatCommand)l.Abgegeben.First().Command));
         ids[2].Should().NotBe(ids[0]);
         l.Abgegeben.First().Ursache.Should().Be(Spur.Ursache(element, 0));
     }

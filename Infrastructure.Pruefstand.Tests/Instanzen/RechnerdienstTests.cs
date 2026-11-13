@@ -6,27 +6,26 @@ using System.Threading;
 using System.Threading.Tasks;
 using Abstractions;
 using Bildvorschau.Katalog;
-using Client.Infrastructure.Quellen;
+using Client.Infrastructure.Instanzen;
 using FluentAssertions;
 using Infrastructure.Funktionen;
-using Infrastructure.Quellen;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace Infrastructure.Pruefstand.Quellen;
+namespace Infrastructure.Pruefstand.Instanzen;
 
 /// <summary>
-/// Der RECHNERDIENST (docs/10 E18, Client.Infrastructure/Quellen) store- und clusterfrei gegen eine Leitung im Speicher: der Läufer aktiviert die
-/// Quellart, lauscht und gibt jede Meldung über die Leitung hinein — ein Command an ein Aggregat bzw. ohne Ziel an den Kopf, je mit einer Id aus der Kennung
+/// Der RECHNERDIENST (docs/04 §4.7, Client.Infrastructure/Instanzen) store- und clusterfrei gegen eine Leitung im Speicher: der Läufer aktiviert die
+/// Funktion ohne Eingang, ruft ihr Auf und gibt jede Meldung über die Leitung hinein — ein Command an ein Aggregat bzw. ohne Ziel an den Kopf, je mit einer Id aus der Kennung
 /// der Meldung und dem Element als Ursache; er wartet auf die Quittung und nimmt dann die nächste. Bewiesen: Ids aus dem Inhalt, auch nach einem Neustart in
-/// anderer Reihenfolge dieselben; ohne Quittung geht derselbe Command mit derselben Id noch einmal; das Framework sichert für die Quelle nichts.
+/// anderer Reihenfolge dieselben; ohne Quittung geht derselbe Command mit derselben Id noch einmal; das Framework sichert für die Instanz nichts.
 /// </summary>
 public class RechnerdienstTests
 {
     private sealed class Ziel : IState { public int Version { get; set; } public Guid Id { get; set; } }
     private sealed record Buche(Id<Ziel> AggregateId, string Datei) : ICommand<Ziel>;
 
-    /// <summary>Die Meldung der Probe-Quellart: eine gefundene Datei, ihre Kennung ist ihr Name (aus dem Inhalt, nie aus der Reihenfolge).</summary>
+    /// <summary>Die Meldung der Probe-Funktion: eine gefundene Datei, ihre Kennung ist ihr Name (aus dem Inhalt, nie aus der Reihenfolge).</summary>
     private sealed record Gefunden(string Datei) : IMeldung
     {
         public string Kennung => Datei;
@@ -34,7 +33,7 @@ public class RechnerdienstTests
 
     private static readonly Id<Ziel> Konto = Id<Ziel>.Neu();
     private static readonly Id<Ziel> Gegenkonto = Id<Ziel>.Neu();
-    private const string Instanz = "linie1", Quelle = "Kamera", Ort = Instanz + "/" + Quelle, Akteur = "KameraSystem";
+    private const string Instanz = "linie1", Ort = Instanz, Akteur = "KameraSystem";
 
     private static Guid Element(string datei) => Kettenvertrag.Element(Ort, new Gefunden(datei));
 
@@ -44,24 +43,24 @@ public class RechnerdienstTests
     private static readonly UebersetzungPlan Buchen = U("Gefunden_Buche_1", g => new Buche(Konto, g.Datei));
     private static readonly UebersetzungPlan Lesen = U("Gefunden_LiesBild_1", g => new LiesBild(g.Datei, "/bilder/" + g.Datei, 1, DateTimeOffset.UnixEpoch));
 
-    /// <summary>Die Probe-Quellart: je Lauf meldet sie, was <see cref="Meldet"/> für diesen Lauf nennt, und lauscht dann weiter.</summary>
+    /// <summary>Die Probe-Funktion ohne Eingang: je Lauf meldet sie, was <see cref="Meldet"/> für diesen Lauf nennt, und wartet dann.</summary>
     private sealed class Probe
     {
         public Func<int, string[]> Meldet = _ => [];
         public int Laeufe;
 
-        private sealed class Quellart(Probe p)
+        private sealed class Waechter(Probe p)
         {
-            public async IAsyncEnumerable<object> Lausche([EnumeratorCancellation] CancellationToken ct)
+            public async IAsyncEnumerable<object> Auf([EnumeratorCancellation] CancellationToken ct)
             {
                 foreach (var d in p.Meldet(Interlocked.Increment(ref p.Laeufe))) yield return new Gefunden(d);
                 await Task.Delay(Timeout.Infinite, ct);
             }
         }
 
-        public EingangPlan Plan(params UebersetzungPlan[] uebersetzungen) => new(Instanz, Quelle,
-            new FunktionsBaustein(typeof(Quellart), "Probequelle", [], (_, _) => new Quellart(this), [], (u, _, _, _, _, ct) => ((Quellart)u).Lausche(ct),
-                null, Lausche: 0, Meldet: [typeof(Gefunden)]),
+        public FunktionsInstanz Plan(params UebersetzungPlan[] uebersetzungen) => new(Instanz,
+            new FunktionsBaustein(typeof(Waechter), "Probewaechter", [], (_, _) => new Waechter(this), [], (u, _, _, _, _, ct) => ((Waechter)u).Auf(ct),
+                null, Selbst: 0, Meldet: [typeof(Gefunden)]),
             Akteur, uebersetzungen.GroupBy(u => u.Ein).ToDictionary(g => g.Key, g => g.ToArray()), new KnotenKonfig(), "linie-1");
     }
 
@@ -72,12 +71,12 @@ public class RechnerdienstTests
     }
 
     /// <summary>Lässt den Läufer laufen, bis <paramref name="bis"/> gilt, und hält ihn dann an (ein Neustart beginnt mit einem neuen Läufer).</summary>
-    private static async Task LaufeAsync(EingangPlan plan, Leitungsprobe l, Func<bool> bis, string meldung)
+    private static async Task LaufeAsync(FunktionsInstanz plan, Leitungsprobe l, Func<bool> bis, string meldung)
     {
         await using var abgabe = new Abgabe(l, TimeSpan.FromMilliseconds(200));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var dienste = new ServiceCollection().BuildServiceProvider();
-        var lauf = new QuellLaeufer(plan, dienste, new Hineingabe(plan, abgabe)).LaufeAsync(cts.Token);
+        var lauf = new Laeufer(plan, dienste, new Hineingabe(plan, abgabe)).LaufeAsync(cts.Token);
         await Warte(bis, meldung);
         await cts.CancelAsync();
         await lauf;
@@ -96,8 +95,8 @@ public class RechnerdienstTests
         {
             var b = (Buche)command;
             var element = Element(b.Datei);
-            id.Should().Be(Kettenvertrag.Befehl(element, Ort, b.AggregateId.Equals(Konto) ? 0 : 1, b), "die Id folgt aus Instanz, Quelle, Kennung und Stelle");
-            ursache.Should().Be(Spur.Ursache(element, 0), "die Ursache ist das Element der Quelle (es steht nicht im Log)");
+            id.Should().Be(Kettenvertrag.Befehl(element, Ort, b.AggregateId.Equals(Konto) ? 0 : 1, b), "die Id folgt aus Instanz, Kennung, Übersetzung und Stelle");
+            ursache.Should().Be(Spur.Ursache(element, 0), "die Ursache ist das Element der Instanz (es steht nicht im Log)");
             anAggregat.Should().BeTrue();
         }
         l.Abgegeben.Select(x => ((Buche)x.Command).Datei).Should().Equal(["a.tiff", "a.tiff", "b.tiff", "b.tiff"], "der Reihe nach, wie die Quelle meldet");
@@ -124,7 +123,7 @@ public class RechnerdienstTests
         var erst = new Leitungsprobe();
         await LaufeAsync(p.Plan(Buchen), erst, () => erst.Abgegeben.Count == 2, "der erste Lauf");
         var dann = new Leitungsprobe();
-        await LaufeAsync(p.Plan(Buchen), dann, () => dann.Abgegeben.Count == 3, "nach dem Neustart meldet die Quelle alles erneut");
+        await LaufeAsync(p.Plan(Buchen), dann, () => dann.Abgegeben.Count == 3, "nach dem Neustart meldet die Instanz alles erneut");
         var ids = erst.Abgegeben.ToDictionary(x => ((Buche)x.Command).Datei, x => x.Id);
         foreach (var (command, id, _, _) in dann.Abgegeben.Where(x => ids.ContainsKey(((Buche)x.Command).Datei)))
             id.Should().Be(ids[((Buche)command).Datei], "dieselbe Kennung ergibt dieselbe Id — die Inbox verwirft die Wiederholung");
@@ -154,6 +153,6 @@ public class RechnerdienstTests
         var p = new Probe { Meldet = _ => ["a.tiff"] };
         var neu = new Leitungsprobe { Schweigt = Abgabe.Versuche };
         await LaufeAsync(p.Plan(Buchen), neu, () => p.Laeufe >= 2 && neu.Abgegeben.Count > Abgabe.Versuche,
-            "nach der Unterbrechung beginnt der Läufer neu, die Quelle meldet erneut, dann kommt die Quittung");
+            "nach der Unterbrechung beginnt der Läufer neu, die Instanz meldet erneut, dann kommt die Quittung");
     }
 }

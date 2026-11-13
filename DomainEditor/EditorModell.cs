@@ -731,12 +731,6 @@ public sealed record Uebersetzung
     public IReadOnlyList<UebersetzungsFeld> Quellen { get; init; } = [];
     public IReadOnlyList<UebersetzungsZiel> Ziele { get; init; } = [];
     public IReadOnlyList<string> Fehler { get; init; } = [];
-    /// <summary>
-    /// Abgeleitet: eine Übersetzung der AKTEUR-SEITE — <see cref="Ein"/> ist die Meldung einer Quellart (<c>IMeldung</c>); sie verwirklicht einen Akteur
-    /// (macht aus der Meldung eine Nachricht, die er darf) und liegt bei den Akteuren (<c>&lt;Wurzel&gt;.Akteure/Uebersetzungen.cs</c>).
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool AkteurSeite { get; init; }
     public string? Doku { get; init; }
     /// <summary>Datei der Deklaration (relativ zur Solution); null = neu im Editor.</summary>
     public string? Datei { get; init; }

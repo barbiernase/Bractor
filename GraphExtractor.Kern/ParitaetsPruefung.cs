@@ -286,7 +286,7 @@ public static class ParitaetsPruefung
             var iWert = Get(Vertrag.IWertobjekt);
             var iAkteur = Get(Vertrag.IAkteur); var iDarf = Get(Vertrag.IDarf); var iHoert = Get(Vertrag.IHoert);
             var iClient = Get(Vertrag.IClient); var iVerkoerpert = Get(Vertrag.IVerkoerpert);
-            var iFunktion = Get(Vertrag.IFunktion); var iQuellart = Get(Vertrag.IQuellart); var iMeldung = Get(Vertrag.IMeldung);
+            var iFunktion = Get(Vertrag.IFunktion); var iMeldung = Get(Vertrag.IMeldung);
             bool Domäne(IAssemblySymbol? a) => a != null && domänen.Contains(a.Name);
 
             // Fähigkeiten, die ein Bündel (IStore) erbt — die sind KEIN eigener Store.
@@ -315,13 +315,14 @@ public static class ParitaetsPruefung
                             inv.Deklarationen.Add((full, tree.FilePath, decl.Span.Start, decl.Span.End, decl.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
                         if (decl is EnumDeclarationSyntax) { inv.Enums.Add(full); continue; }
                         // Funktion (IFunktion) oder Technik: Klasse im Host oder Schnittstelle — ein eigener Baustein.
-                        if (t.ContainingType == null && (Infrastructure.SourceGeneration.Funktionsform.IstFunktion(t) || technik.IstTechnik(t)))
+                        if (t.ContainingType == null && !Infrastructure.SourceGeneration.Funktionsform.IstOhneEingang(t)
+                            && (Infrastructure.SourceGeneration.Funktionsform.IstFunktion(t) || technik.IstTechnik(t)))
                         {
                             inv.Funktionen.Add(full);
                             if (t.TypeKind == TypeKind.Interface) continue;   // eine Klasse zählt unten weiter (Konfig im Konstruktor)
                         }
-                        // Quellart (IQuellart): eine Klasse, die lauscht — ein eigener Baustein, nie ein Knoten.
-                        if (t.ContainingType == null && Infrastructure.SourceGeneration.Funktionsform.IstQuellart(t)) inv.Quellarten.Add(full);
+                        // Funktion ohne Eingang: ein eigener Baustein, nie ein Knoten.
+                        if (t.ContainingType == null && Infrastructure.SourceGeneration.Funktionsform.IstOhneEingang(t)) inv.Quellarten.Add(full);
                         // Client (Record mit IClient): wen er verkörpert, aus der Basisliste (direkt).
                         if (iClient != null && t.ContainingType == null && Sym.Implements(t, iClient))
                         {
@@ -402,7 +403,7 @@ public static class ParitaetsPruefung
                         // Projektion/Reader/Store-Impl: Records im öffentlichen Ctor = Konfiguration.
                         var istStoreImpl = t.TypeKind != TypeKind.Interface && (Sym.Implements(t, iWStore) || Sym.Implements(t, iRStore));
                         // … ebenso Funktionen im Host, ihre Umsetzungen und Technik-Umsetzungen (docs/06 §6.5: ihre Records kommen aus Konfig:<Record>).
-                        var istImpl = t.TypeKind == TypeKind.Class && (iFunktion != null && Sym.Implements(t, iFunktion) || iQuellart != null && Sym.Implements(t, iQuellart)
+                        var istImpl = t.TypeKind == TypeKind.Class && (iFunktion != null && Sym.Implements(t, iFunktion)
                                                                        || technik.IstUmsetzung(t));
                         if (istProjektion || istReader || istStoreImpl || istImpl)
                             foreach (var c in t.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public))

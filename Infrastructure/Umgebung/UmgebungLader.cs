@@ -7,7 +7,8 @@ namespace Infrastructure.Umgebung;
 
 /// <summary>
 /// Lädt die Umgebung (docs/06 §6.5, W7: eine Umgebung = ein Ordner): <c>umgebungen/&lt;name&gt;/umgebung.json</c>, je Instanz eines Graphen
-/// <c>graphen/&lt;instanz&gt;.json</c> und je Instanz einer App <c>apps/&lt;instanz&gt;.json</c>; Name aus <c>--umgebung &lt;name&gt;</c> bzw. <c>CQRS_UMGEBUNG</c>. Umgebungsvariablen und
+/// <c>graphen/&lt;instanz&gt;.json</c>, je Instanz einer App <c>apps/&lt;instanz&gt;.json</c> und je Instanz einer Funktion ohne Eingang
+/// <c>funktionen/&lt;instanz&gt;.json</c>; Name aus <c>--umgebung &lt;name&gt;</c> bzw. <c>CQRS_UMGEBUNG</c>. Umgebungsvariablen und
 /// Kommandozeile überschreiben wie gewohnt; <c>${env:NAME}</c> und <c>${branch}</c> werden ersetzt. Ein unbekannter Abschnitt oder ein unbekanntes Feld
 /// ist ein Start-Fehler — die Bindung ist generiert, nicht reflektiert.
 /// </summary>
@@ -56,6 +57,7 @@ public static partial class UmgebungLader
         var ordner = Path.GetDirectoryName(datei)!;
         konfig.AddInMemoryCollection(Instanzen(Path.Combine(ordner, Abstractions.Projektstruktur.GraphenOrdner)));
         konfig.AddInMemoryCollection(Instanzen(Path.Combine(ordner, Abstractions.Projektstruktur.AppsOrdner), UmgebungsAbschnitte.Apps));
+        konfig.AddInMemoryCollection(Instanzen(Path.Combine(ordner, Abstractions.Projektstruktur.FunktionenOrdner), UmgebungsAbschnitte.Funktionen));
         konfig.AddEnvironmentVariables();
         konfig.AddCommandLine(args);
         Ersetze(konfig, branch ?? Environment.GetEnvironmentVariable("CQRS_BRANCH") ?? "main");
@@ -68,8 +70,8 @@ public static partial class UmgebungLader
     }
 
     /// <summary>
-    /// Die Instanz-Dateien eines Ordners als Konfig-Schlüssel unter <c>&lt;abschnitt&gt;:&lt;instanz&gt;</c> (Name der Instanz = Dateiname; Graphen bzw.
-    /// Apps) — sie gehen durch dieselbe Ersetzung der Platzhalter wie die Umgebung.
+    /// Die Instanz-Dateien eines Ordners als Konfig-Schlüssel unter <c>&lt;abschnitt&gt;:&lt;instanz&gt;</c> (Name der Instanz = Dateiname; Graphen,
+    /// Apps bzw. Funktionen) — sie gehen durch dieselbe Ersetzung der Platzhalter wie die Umgebung.
     /// </summary>
     public static IEnumerable<KeyValuePair<string, string?>> Instanzen(string ordner, string abschnitt = UmgebungsAbschnitte.Graphen)
     {
@@ -129,31 +131,38 @@ public static partial class UmgebungLader
             u.Graphen[g.Key] = Instanz(g);
         foreach (var a in konfig.GetSection(UmgebungsAbschnitte.Apps).GetChildren())
             u.Apps[a.Key] = App(a);
+        foreach (var f in konfig.GetSection(UmgebungsAbschnitte.Funktionen).GetChildren())
+            u.Funktionen[f.Key] = Funktion(f);
         return u;
     }
 
-    /// <summary>
-    /// Bindet eine App-Instanz streng: <see cref="AppInstanzKonfig.Felder"/>, <c>Start</c> und <c>Dateien</c> über den Binder, je Quelle von Hand
-    /// (<see cref="Quelle"/>) — ihre Werte sind die Felder der Konfig-Records ihrer Quellart, geprüft beim Start gegen die App.
-    /// </summary>
+    /// <summary>Bindet eine App-Instanz streng: <see cref="AppInstanzKonfig.Felder"/>, <c>Start</c> und <c>Dateien</c> über den Binder.</summary>
     public static AppInstanzKonfig App(IConfigurationSection a)
     {
         if (a.GetChildren().FirstOrDefault(k => !AppInstanzKonfig.Felder.Contains(k.Key)) is { } fremd)
             throw new InvalidOperationException($"Umgebung: App-Instanz {a.Key}: „{fremd.Key}“ ist kein Feld (bekannt: {string.Join(", ", AppInstanzKonfig.Felder)}).");
-        var ohne = new ConfigurationBuilder().AddInMemoryCollection(a.AsEnumerable(makePathsRelative: true)
-            .Where(kv => kv.Value != null && kv.Key.Split(':')[0] != nameof(AppInstanzKonfig.Quellen))).Build();
-        var k = ohne.Get<AppInstanzKonfig>(o => o.ErrorOnUnknownConfiguration = true) ?? new AppInstanzKonfig();
+        var k = a.Get<AppInstanzKonfig>(o => o.ErrorOnUnknownConfiguration = true) ?? new AppInstanzKonfig();
         if (string.IsNullOrWhiteSpace(k.Rechner)) k.Rechner = Rechnerregeln.Standard;
-        foreach (var q in a.GetSection(nameof(AppInstanzKonfig.Quellen)).GetChildren()) k.Quellen[q.Key] = Quelle(a.Key, q);
         return k;
     }
 
-    /// <summary>Bindet eine Quelle einer App-Instanz: <c>Technik</c> — jeder andere Schlüssel ein Wert.</summary>
-    public static QuelleKonfig Quelle(string instanz, IConfigurationSection q)
+    /// <summary>
+    /// Bindet die Instanz einer Funktion ohne Eingang: <c>Funktion</c>, <c>Rechner</c>, <c>Token</c>, <c>Port</c>, <c>Technik</c> — jeder andere Schlüssel
+    /// ein Wert ihrer Konfig-Records (geprüft beim Start gegen die Funktion).
+    /// </summary>
+    public static FunktionsInstanzKonfig Funktion(IConfigurationSection f)
     {
-        var k = new QuelleKonfig();
-        foreach (var t in q.GetSection(nameof(QuelleKonfig.Technik)).GetChildren()) k.Technik[t.Key] = t.Value ?? "";
-        foreach (var (key, wert) in q.AsEnumerable(makePathsRelative: true).Where(kv => kv.Value != null && !QuelleKonfig.Rahmenfelder.Contains(kv.Key.Split(':')[0])))
+        var k = new FunktionsInstanzKonfig
+        {
+            Funktion = f[nameof(FunktionsInstanzKonfig.Funktion)] ?? "", Token = f[nameof(FunktionsInstanzKonfig.Token)] ?? "",
+            Rechner = f[nameof(FunktionsInstanzKonfig.Rechner)] is { Length: > 0 } r ? r : Rechnerregeln.Standard,
+        };
+        if (f[nameof(FunktionsInstanzKonfig.Port)] is { } port)
+            k.Port = int.TryParse(port, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= 0
+                ? n : throw new InvalidOperationException($"Umgebung: Funktions-Instanz {f.Key}: Port „{port}“ ist keine Zahl ab 0 (0 = keiner).");
+        foreach (var t in f.GetSection(nameof(FunktionsInstanzKonfig.Technik)).GetChildren()) k.Technik[t.Key] = t.Value ?? "";
+        foreach (var (key, wert) in f.AsEnumerable(makePathsRelative: true)
+                     .Where(kv => kv.Value != null && !FunktionsInstanzKonfig.Rahmenfelder.Contains(kv.Key.Split(':')[0])))
             k.Werte[key] = wert;
         return k;
     }

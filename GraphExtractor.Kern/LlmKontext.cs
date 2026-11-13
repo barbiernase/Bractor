@@ -363,15 +363,15 @@ public sealed class KontextBauer
             case "reader":
                 yield return $"Antworten ⊆ {{{string.Join(", ", aus.Select(a => a.Name))}}} — Compiler (Signatur)";
                 break;
+            case "funktion" when s.Methode!.Name == Abstractions.Funktionsvertrag.Auf && s.Methode.Parameters.All(p => p.Type.Name == nameof(System.Threading.CancellationToken)):
+                yield return $"Funktion ohne Eingang: meldet {{{string.Join(", ", aus.Select(a => a.Name))}}} als Strom (Meldungen, IMeldung) — nichts im Log; endet nur über das CancellationToken";
+                yield return "je Element eine Meldung mit der Kennung aus seinem Inhalt (dasselbe Element ⇒ dieselbe Kennung, auch nach einem Neustart)";
+                yield return "kein IZustand<T>: was sie gesehen hat, merkt sie sich selbst; meldet sie nach einem Neustart erneut, verwirft das Backend es (CQRS100)";
+                break;
             case "funktion" when s.Methode!.Name == Abstractions.Funktionsvertrag.Auf:
                 yield return $"Ausgaben ⊆ {{{string.Join(", ", aus.Select(a => a.Name))}}} — Compiler (Signatur; je Auf genau eine Nachricht hinein, gerechnet je Ankunft)";
                 yield return "liest nie das Log; Gedächtnis nur über IZustand<T> im Konstruktor — Analyzer CQRS100/CQRS105";
                 yield return "jede Ausgabe geht über den Typ an den Knoten, der sie im Graphen nimmt ([Von]), sonst verlässt sie den Graphen — kein Ziel im Code";
-                break;
-            case "funktion" when s.Methode!.Name == Abstractions.Funktionsvertrag.Lausche:
-                yield return $"Quellart: meldet {{{string.Join(", ", aus.Select(a => a.Name))}}} als Strom (Meldungen, IMeldung) — nichts im Log; endet nur über das CancellationToken";
-                yield return "je Element eine Meldung mit der Kennung aus seinem Inhalt (dasselbe Element ⇒ dieselbe Kennung, auch nach einem Neustart)";
-                yield return "Gesehenes nur über IZustand<T> sichern (gesichert, sobald ihre Nachricht durabel hineingegeben ist) — Analyzer CQRS105";
                 break;
             case "funktion":
                 yield return "Technik: Signatur von der Schnittstelle vorgegeben — Compiler; die Funktion, die sie im Konstruktor nimmt, ruft sie";
@@ -676,9 +676,9 @@ public sealed class KontextBauer
                 if (st.MehrdeutigeImpls.Count > 0) yield return $"mehrere Implementierungen: {string.Join(", ", st.MehrdeutigeImpls.Select(x => x.Split('.').Last()))}";
                 break;
             }
-            case "funktion" when s.Methode!.Name == Abstractions.Funktionsvertrag.Lausche:
-                // Eine Quellart ist kein Knoten: ihre Meldung macht eine Übersetzung der Akteur-Seite zu einer Nachricht, die ein Akteur darf.
-                yield return "Quellart: in keinem Graphen — sie ist eine Quelle einer App ([Uebersetzt<U>] Quellart Name); ein Akteur ihres Clients gibt hinein, was die Übersetzung der Akteur-Seite aus der Meldung macht";
+            case "funktion" when s.Methode!.Name == Abstractions.Funktionsvertrag.Auf && s.Methode.Parameters.All(p => p.Type.Name == nameof(System.Threading.CancellationToken)):
+                // Eine Funktion ohne Eingang ist kein Knoten: ihre Meldung macht eine Übersetzung nach dem Typ zum Command.
+                yield return "Funktion ohne Eingang: in keinem Graphen — sie läuft als Instanz auf einem Rechner (umgebungen/<name>/funktionen/<instanz>.json); ein Akteur ihres Tokens gibt hinein, was die Übersetzung aus der Meldung macht";
                 foreach (var o in Ausgänge(s))
                     foreach (var u in _dom.Uebersetzungen.Where(u => u.Ein.Split('.').Last() == o.Name))
                         yield return $"{o.Name} wird übersetzt von {u.Name} zu {u.Aus.Split('.').Last()} (Akteur-Seite)";

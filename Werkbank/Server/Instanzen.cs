@@ -7,12 +7,13 @@ namespace Werkbank.Server;
 /// <summary>
 /// Die Instanzen einer Umgebung — der Graphen (<c>umgebungen/&lt;name&gt;/graphen/&lt;instanz&gt;.json</c>, docs/04 §4.4, docs/10 §10.3.5) und der Apps
 /// (<c>apps/&lt;instanz&gt;.json</c>, docs/10 E18): lesen (unaufgelöst, wie sie dastehen) und — als Geste — schreiben bzw. entfernen. Dazu das
-/// Formular einer Instanz eines Graphen bzw. einer Quelle, abgeleitet aus dem Board (W3): die Rahmenfelder, die Felder der Konfig-Records und die Wahl
+/// Formular einer Instanz eines Graphen bzw. einer Funktion ohne Eingang, abgeleitet aus dem Board (W3): die Rahmenfelder, die Felder der Konfig-Records und die Wahl
 /// der Technik.
 /// </summary>
 public sealed class Instanzen(string slnRoot, Umgebungen umgebungen)
 {
-    /// <param name="art">Der Ordner der Instanzen: <see cref="Projektstruktur.GraphenOrdner"/> oder <see cref="Projektstruktur.AppsOrdner"/>.</param>
+    /// <param name="art">Der Ordner der Instanzen: <see cref="Projektstruktur.GraphenOrdner"/>, <see cref="Projektstruktur.AppsOrdner"/> oder
+    /// <see cref="Projektstruktur.FunktionenOrdner"/>.</param>
     public string Ordner(string umgebung, string art = Projektstruktur.GraphenOrdner) => Path.Combine(umgebungen.Verzeichnis, umgebung, art);
 
     /// <summary>Die Datei einer Instanz relativ zur Solution (Pfad im Patch einer Geste).</summary>
@@ -109,12 +110,13 @@ public sealed class Instanzen(string slnRoot, Umgebungen umgebungen)
     }
 
     /// <summary>
-    /// Das Formular einer Quelle aus der Quellart <paramref name="art"/> (docs/04 §4.7), aus dem Board: was sie meldet, die Felder ihrer Konfig-Records (Typ, Standard, Werte eines Enums) und je Technik mit mehr als einer Umsetzung die Wahl — dieselbe
-    /// Ableitung wie am Knoten einer Instanz.
+    /// Das Formular der Instanz einer Funktion ohne Eingang <paramref name="art"/> (docs/04 §4.7), aus dem Board: was sie meldet, die Felder ihrer
+    /// Konfig-Records (Typ, Standard, Werte eines Enums) und je Technik mit mehr als einer Umsetzung die Wahl — dieselbe Ableitung wie am Knoten einer
+    /// Instanz eines Graphen.
     /// </summary>
-    public static JsonObject QuelleSchema(JsonObject board, string art)
+    public static JsonObject FunktionsSchema(JsonObject board, string art)
     {
-        var q = Liste(board["quellarten"]).FirstOrDefault(x => S(x, "name") == art) ?? throw new ArgumentException($"Keine Quellart „{art}“.");
+        var q = Liste(board["quellarten"]).FirstOrDefault(x => S(x, "name") == art) ?? throw new ArgumentException($"Keine Funktion ohne Eingang „{art}“.");
         var funktionen = Liste(board["bausteinFunktionen"])
             .GroupBy(f => S(f, "name"), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var konfigs = new JsonArray();
@@ -166,8 +168,8 @@ public sealed class Instanzen(string slnRoot, Umgebungen umgebungen)
     }
 
     /// <summary>
-    /// Wo welche Umsetzung einer Technik gewählt ist (<c>Technik</c> am Knoten einer Instanz bzw. an einer Quelle einer App-Instanz), über alle Umgebungen:
-    /// Schnittstelle → [{umgebung, wo (<c>instanz/Knoten</c> bzw. <c>App-Instanz/Quelle</c>), umsetzung}]. Gelesen wie die Dateien dastehen (unaufgelöst); der
+    /// Wo welche Umsetzung einer Technik gewählt ist (<c>Technik</c> am Knoten einer Instanz bzw. an der Instanz einer Funktion ohne Eingang), über alle
+    /// Umgebungen: Schnittstelle → [{umgebung, wo (<c>instanz/Knoten</c> bzw. <c>Instanz</c>), umsetzung}]. Gelesen wie die Dateien dastehen (unaufgelöst); der
     /// Editor zeigt es nur („gewählt in …“, W3).
     /// </summary>
     public JsonObject TechnikWahl()
@@ -191,10 +193,8 @@ public sealed class Instanzen(string slnRoot, Umgebungen umgebungen)
                     if (inhalt is JsonObject i)
                         foreach (var (knoten, wert) in i)
                             if (wert is JsonObject k) Dazu(k[nameof(KnotenKonfig.Technik)], name, instanz + "/" + knoten);
-                foreach (var (app, inhalt) in Liste(name, Projektstruktur.AppsOrdner))
-                    if (inhalt?[nameof(AppInstanzKonfig.Quellen)] is JsonObject quellen)
-                        foreach (var (quelle, q) in quellen)
-                            Dazu(q?[nameof(QuelleKonfig.Technik)], name, app + "/" + quelle);
+                foreach (var (instanz, inhalt) in Liste(name, Projektstruktur.FunktionenOrdner))
+                    Dazu(inhalt?[nameof(FunktionsInstanzKonfig.Technik)], name, instanz);
             }
             catch (Exception ex) when (ex is JsonException or IOException) { /* eine kaputte Datei meldet ⟳; hier zählt sie nicht */ }
         }

@@ -93,10 +93,9 @@ public sealed class SlotInventar
                              .Where(m => m.MethodKind == MethodKind.Ordinary && m.Parameters.Length > 0 && !Slots.Any(s => SymbolEqualityComparer.Default.Equals(s.Methode, m))))
                     Add("funktion", t, m, null, m.Parameters[0].Type.Name);
             }
-            // Quellart (IQuellart, docs/04 §4.7): ihr Lausche ist ein Rumpf wie ein Auf (Disc = Lausche) — eine Klasse des Katalogs, nie ein Knoten.
-            if (t.TypeKind == TypeKind.Class && Funktionsform.IstQuellart(t)
-                && t.GetMembers(Abstractions.Funktionsvertrag.Lausche).OfType<IMethodSymbol>().FirstOrDefault(m => m.MethodKind == MethodKind.Ordinary) is { } lausche)
-                Add("funktion", t, lausche, null, Abstractions.Funktionsvertrag.Lausche);
+            // Funktion ohne Eingang (docs/04 §4.7): ihr Auf ohne Nachricht ist ein Rumpf wie jedes Auf (Disc = Auf) — eine Klasse des Katalogs, nie ein Knoten.
+            if (t.TypeKind == TypeKind.Class && Funktionsform.IstOhneEingang(t) && Funktionsform.Lies(t).Selbst is { } selbst)
+                Add("funktion", t, selbst.Methode, null, Abstractions.Funktionsvertrag.Auf);
             foreach (var m in Methoden(t))
             {
                 var p0 = m.Parameters.FirstOrDefault()?.Type;

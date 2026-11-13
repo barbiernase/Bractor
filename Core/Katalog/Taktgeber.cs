@@ -10,11 +10,11 @@ public sealed record Taktkonfig(TimeSpan Intervall = default)
 }
 
 /// <summary>
-/// Der TAKTGEBER (Katalog des Frameworks, docs/04 §4.7): eine Quellart (IQuellart), eine Quelle einer App — je Intervall ein <see cref="Takt"/> mit dem Beginn des
+/// Der TAKTGEBER (Katalog des Frameworks, docs/04 §4.7): eine Funktion ohne Eingang, sie läuft als Instanz auf einem Rechner — je Intervall ein <see cref="Takt"/> mit dem Beginn des
 /// Intervalls (gezählt ab der Unix-Epoche, UTC). Er meldet ab dem laufenden Intervall; ein Intervall, das während einer Pause verstrich, kommt nicht
 /// nach. Nach einem Neustart meldet er das laufende Intervall erneut — mit derselben Kennung (dem Beginn), das Backend verwirft es.
 /// </summary>
-public sealed class Taktgeber(Taktkonfig konfig) : IQuellart
+public sealed class Taktgeber(Taktkonfig konfig) : IFunktion
 {
     private DateTimeOffset? _letzter;
 
@@ -22,7 +22,7 @@ public sealed class Taktgeber(Taktkonfig konfig) : IQuellart
     public static DateTimeOffset IntervallBeginn(DateTimeOffset zeit, TimeSpan intervall) =>
         new(zeit.UtcTicks - (zeit.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks) % intervall.Ticks, TimeSpan.Zero);
 
-    public async IAsyncEnumerable<Takt> Lausche([EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<Takt> Auf([EnumeratorCancellation] CancellationToken ct)
     {
         var intervall = konfig.WirksamesIntervall;
         while (!ct.IsCancellationRequested)

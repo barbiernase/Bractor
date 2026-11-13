@@ -3,17 +3,17 @@ using Abstractions;
 using Client.Infrastructure.Connection;
 using Microsoft.Extensions.Logging;
 
-namespace Client.Infrastructure.Quellen;
+namespace Client.Infrastructure.Instanzen;
 
-/// <summary>Die Abgabe ist unterbrochen (die Verbindung fehlt oder eine Antwort bleibt aus): wer sie trägt, verbindet neu — die Quelle meldet erneut.</summary>
+/// <summary>Die Abgabe ist unterbrochen (die Verbindung fehlt oder eine Antwort bleibt aus): wer sie trägt, verbindet neu — die Instanz meldet erneut.</summary>
 public sealed class AbgabeUnterbrochen(string grund) : Exception(grund);
 
 /// <summary>
-/// Die ABGABE an der Leitung einer App-Instanz (docs/10 E18): ein Command mit seiner abgeleiteten Id hinein — an ein
+/// Die ABGABE an der Leitung der Instanz einer Funktion ohne Eingang (docs/04 §4.7): ein Command mit seiner abgeleiteten Id hinein — an ein
 /// Aggregat (Modus ohne Versionsprüfung, die Inbox des Ziels dedupliziert über die Id) oder ohne Ziel an den Kopf eines Graphen (die Sitzung legt den
 /// offenen Eingang mit dieser Id an) — und warten, bis die Antwort mit seiner Korrelation da ist (die <c>CommandQuittung</c> der Sitzung, eine Ablehnung,
 /// ein <c>CommandFailed</c>). Bleibt sie aus, geht er mit derselben Id noch einmal; das Zweite verwirft das Backend. Eine Abgabe je Verbindung: sie
-/// besitzt den Event-Kanal der Verbindung (eine App, deren Quellen hineingeben, hört nichts anderes).
+/// besitzt den Event-Kanal der Verbindung (eine Instanz hört nichts anderes).
 /// </summary>
 public sealed class Abgabe : IAsyncDisposable
 {
@@ -67,10 +67,10 @@ public sealed class Abgabe : IAsyncDisposable
                 if (await Task.WhenAny(antwort.Task, Task.Delay(_antwortfrist, ct)) == antwort.Task)
                 {
                     if (antwort.Task.Result.Payload is CommandFailed f)
-                        _logger?.LogWarning("[Quellen] {Command} scheiterte — {Grund}", command.GetType().Name, f.Reason);
+                        _logger?.LogWarning("[Instanzen] {Command} scheiterte — {Grund}", command.GetType().Name, f.Reason);
                     return antwort.Task.Result;
                 }
-                _logger?.LogInformation("[Quellen] {Command} ({Id}): keine Antwort nach {Frist} — noch einmal mit derselben Id", command.GetType().Name, id,
+                _logger?.LogInformation("[Instanzen] {Command} ({Id}): keine Antwort nach {Frist} — noch einmal mit derselben Id", command.GetType().Name, id,
                     _antwortfrist);
             }
             throw new AbgabeUnterbrochen($"{command.GetType().Name} bleibt nach {Versuche} Versuchen ohne Antwort");

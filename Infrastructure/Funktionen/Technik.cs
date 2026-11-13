@@ -167,13 +167,13 @@ public static class TechnikExtensions
     /// Bindet die Technik und die Konfig-Records, die die Knoten der Instanzen im Host brauchen (transitiv über die Umsetzungen), aus den generierten
     /// Tabellen der angemeldeten Anwendung. Muss NACH den Instanzen stehen.
     /// </summary>
-    public static IServiceCollection BindeTechnik(this IServiceCollection services, GraphInstanzen instanzen, Infrastructure.Quellen.Eingaenge? eingaenge = null)
-        => services.BindeTechnik(HostKnoten(instanzen).Concat(eingaenge?.Bindungen() ?? []), Anwendung.Technik.Umsetzungen, Anwendung.Technik.Braucht,
+    public static IServiceCollection BindeTechnik(this IServiceCollection services, GraphInstanzen instanzen, FunktionsInstanzen? funktionen = null)
+        => services.BindeTechnik(HostKnoten(instanzen).Concat(funktionen?.Bindungen() ?? []), Anwendung.Technik.Umsetzungen, Anwendung.Technik.Braucht,
             Anwendung.Technik.Konfigs);
 
-    /// <summary>Die Karte eines Bindungs-Fehlers: die Quelle einer App-Instanz (<c>eingang:Instanz/Quelle</c>) bzw. die Instanz.</summary>
+    /// <summary>Die Karte eines Bindungs-Fehlers: die Instanz einer Funktion ohne Eingang (<c>funktionsinstanz:Instanz</c>) bzw. die Instanz eines Graphen.</summary>
     private static string KarteVon(KnotenKontext k) =>
-        k.Instanz.StartsWith("eingang:", StringComparison.Ordinal) ? WirkerId.FuerEingang(k.Instanz["eingang:".Length..], k.Knoten) : "instanz:" + k.Instanz;
+        k.Instanz.StartsWith("eingang:", StringComparison.Ordinal) ? Rechnerregeln.FunktionsKarte(k.Instanz["eingang:".Length..]) : "instanz:" + k.Instanz;
 
     /// <summary>Die Knoten der Instanzen, die im Host rechnen: ihr Kontext (Instanz, Knoten, Konfig) und die Klasse ihrer Funktion.</summary>
     public static IEnumerable<(KnotenKontext Knoten, Type Umsetzung)> HostKnoten(GraphInstanzen instanzen) =>

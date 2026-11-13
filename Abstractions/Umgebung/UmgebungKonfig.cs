@@ -163,7 +163,7 @@ public sealed class GraphInstanzKonfig
     public string Graph { get; set; } = "";
     /// <summary>
     /// So viele Ketten rechnet die Instanz zugleich, je Host, der sie hält (docs/04 §4.4); ist die Zahl erreicht, heißt ein neuer Kopf „später“ — der
-    /// durable Rand hält ihn, eine Quelle wartet. 1 = eine Kette nach der anderen (je Host der Reihe nach); 0 = der Standard
+    /// durable Rand hält ihn, die Instanz einer Funktion ohne Eingang wartet. 1 = eine Kette nach der anderen (je Host der Reihe nach); 0 = der Standard
     /// (<see cref="StandardStraenge"/>). <c>Parallel</c> am Knoten bleibt die Obergrenze seiner Kinder.
     /// </summary>
     public int Straenge { get; set; }
@@ -189,36 +189,45 @@ public sealed class StartKonfig
 }
 
 /// <summary>
-/// Eine QUELLE einer App-Instanz (docs/04 §4.7; Schlüssel = Name des Parameters der App, <c>record KameraApp([Uebersetzt&lt;U&gt;] Dateiwaechter Kamera)</c>):
-/// die Werte ihrer Quellart — die Felder ihrer Konfig-Records, flach wie am Knoten einer Instanz — und die Wahl ihrer Technik. Welche Quellart läuft
-/// und welche Übersetzung ihre Meldung zur Nachricht macht, sagt der Code der App; hier stehen nur die Werte (W7). Sie läuft im Rechnerdienst des
-/// Rechners der Instanz; einen Gegendruck gibt es nicht — der Läufer gibt ein Element hinein, wartet auf die Quittung und nimmt das nächste.
+/// Eine Instanz einer FUNKTION OHNE EINGANG (docs/04 §4.7, Datei <c>umgebungen/&lt;name&gt;/funktionen/&lt;instanz&gt;.json</c>): welche Funktion
+/// (Klassenname) auf welchem Rechner des Pools läuft, mit welchem Akteur-Token sie hineingibt, die Wahl ihrer Technik und die Felder ihrer Konfig-Records
+/// (flach, wie am Knoten einer Graph-Instanz). Eine Annahme nennt dazu ihren Port. Eine Funktion darf beliebig viele Instanzen haben (zwei Linien = zwei
+/// Dateien). Sie läuft im Rechnerdienst ihres Rechners; einen Gegendruck gibt es nicht — der Läufer gibt ein Element hinein, wartet auf die Quittung und
+/// nimmt das nächste. Struktur ist Code (die Funktion, die Übersetzungen ihrer Meldungen), Auswahl und Werte sind Konfig.
 /// </summary>
-public sealed class QuelleKonfig
+public sealed class FunktionsInstanzKonfig
 {
-    /// <summary>Die Schlüssel einer Quelle, die keine Felder eines Konfig-Records sind.</summary>
-    public static readonly IReadOnlyList<string> Rahmenfelder = [nameof(Technik)];
+    /// <summary>Die Schlüssel einer Instanz, die keine Felder eines Konfig-Records sind.</summary>
+    public static readonly IReadOnlyList<string> Rahmenfelder = [nameof(Funktion), nameof(Rechner), nameof(Token), nameof(Port), nameof(Technik)];
 
-    /// <summary>Je Technik im Konstruktor der Quellart die gewählte Umsetzung (nötig, wenn es mehrere gibt).</summary>
+    /// <summary>Die Funktion ohne Eingang (Klassenname).</summary>
+    public string Funktion { get; set; } = "";
+    /// <summary>Der Rechner des Pools, auf dem sie läuft; ohne Angabe <c>localhost</c>.</summary>
+    public string Rechner { get; set; } = Rechnerregeln.Standard;
+    /// <summary>Das Akteur-Token (Abschnitt <c>Identitaeten</c>), mit dem sie hineingibt — ein Akteur dieses Tokens muss dürfen, was sie hineingibt.</summary>
+    public string Token { get; set; } = "";
+    /// <summary>Der Port, auf dem der Rechnerdienst für eine Annahme annimmt; 0 = keiner. Je Rechner eindeutig.</summary>
+    public int Port { get; set; }
+    /// <summary>Je Technik im Konstruktor der Funktion die gewählte Umsetzung (nötig, wenn es mehrere gibt).</summary>
     public Dictionary<string, string> Technik { get; set; } = new(StringComparer.Ordinal);
-    /// <summary>Die Felder der Konfig-Records der Quellart (Schlüssel flach, eine Liste als <c>Feld:0</c>, <c>Feld:1</c> …).</summary>
+    /// <summary>Die Felder der Konfig-Records der Funktion (Schlüssel flach, eine Liste als <c>Feld:0</c>, <c>Feld:1</c> …).</summary>
     public Dictionary<string, string?> Werte { get; set; } = new(StringComparer.Ordinal);
 
-    /// <summary>Wie die Aktivierung der Quellart ihre Werte und ihre Technik-Wahl liest — dieselbe Form wie am Knoten einer Instanz.</summary>
+    /// <summary>Wie die Aktivierung der Funktion ihre Werte und ihre Technik-Wahl liest — dieselbe Form wie am Knoten einer Graph-Instanz.</summary>
     public KnotenKonfig AlsKnoten() => new() { Technik = Technik, Werte = Werte };
 }
 
 /// <summary>
 /// Eine Instanz einer App (docs/10 E18, Datei <c>umgebungen/&lt;name&gt;/apps/&lt;instanz&gt;.json</c>): welche App (<c>IApp&lt;TClient&gt;</c>,
 /// Name des Records) auf welchem Rechner des Pools läuft, unter welchem Port, mit welchem Akteur-Token, wie die Werkbank sie startet, die Verzeichnisse,
-/// aus denen sie Dateien zeigen darf, und je Quelle der App ihre Werte. Eine App kann mehrfach laufen (zwei Linien-PCs), auf einem Rechner mehrere Apps
-/// auf verschiedenen Ports. Struktur ist Code (die App), Auswahl und Werte sind Konfig.
+/// aus denen sie Dateien zeigen darf. Eine App kann mehrfach laufen (fünf Arbeitsplätze), auf einem Rechner mehrere Apps auf verschiedenen Ports.
+/// Struktur ist Code (die App), Auswahl und Werte sind Konfig.
 /// </summary>
 public sealed class AppInstanzKonfig
 {
     /// <summary>Die Schlüssel einer Instanz (alles andere ist ein Fehler).</summary>
     public static readonly IReadOnlyList<string> Felder =
-        [nameof(App), nameof(Rechner), nameof(Port), nameof(Token), nameof(Start), nameof(Dateien), nameof(Quellen)];
+        [nameof(App), nameof(Rechner), nameof(Port), nameof(Token), nameof(Start), nameof(Dateien)];
 
     /// <summary>Die App (Record-Name, <c>record X : IApp&lt;TClient&gt;</c>).</summary>
     public string App { get; set; } = "";
@@ -232,8 +241,6 @@ public sealed class AppInstanzKonfig
     public StartKonfig? Start { get; set; }
     /// <summary>Die Verzeichnisse, aus denen sie Dateien zeigen darf (eine App mit Oberfläche).</summary>
     public string[] Dateien { get; set; } = [];
-    /// <summary>Je Quelle der App (Name des Parameters) ihre Werte.</summary>
-    public Dictionary<string, QuelleKonfig> Quellen { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>Die URL, unter der sie auf ihrem Rechner hört (nur mit Port).</summary>
     public string? Url(UmgebungKonfig u) => Port > 0 ? $"http://{u.Adresse(Rechner)}:{Port}" : null;
@@ -283,7 +290,7 @@ public sealed class StoreKonfig
     public string? Verzeichnis { get; set; }
 }
 
-/// <summary>Die gebundene Umgebung (ohne Identitäten — die binden ihren eigenen Abschnitt) mit den Instanzen ihrer Graphen und Apps.</summary>
+/// <summary>Die gebundene Umgebung (ohne Identitäten — die binden ihren eigenen Abschnitt) mit den Instanzen ihrer Graphen, Apps und Funktionen ohne Eingang.</summary>
 public sealed class UmgebungKonfig
 {
     public UmgebungKopf Umgebung { get; set; } = new();
@@ -309,6 +316,8 @@ public sealed class UmgebungKonfig
     public Dictionary<string, GraphInstanzKonfig> Graphen { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Die Instanzen der Apps (Dateien im Ordner <c>apps</c> der Umgebung): Name der Instanz (Dateiname) → Konfig.</summary>
     public Dictionary<string, AppInstanzKonfig> Apps { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Die Instanzen der Funktionen ohne Eingang (Dateien im Ordner <c>funktionen</c> der Umgebung): Name der Instanz (Dateiname) → Konfig.</summary>
+    public Dictionary<string, FunktionsInstanzKonfig> Funktionen { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, StoreKonfig> Stores { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -343,6 +352,10 @@ public static class UmgebungsAbschnitte
 
     /// <summary>Der Abschnitt, unter den der Lader die App-Instanzen hängt (<c>Apps:&lt;instanz&gt;:…</c>) — er steht nie in <c>umgebung.json</c>.</summary>
     public const string Apps = "Apps";
+
+    /// <summary>Der Abschnitt, unter den der Lader die Instanzen der Funktionen ohne Eingang hängt (<c>Funktionen:&lt;instanz&gt;:…</c>) — er steht nie in
+    /// <c>umgebung.json</c>.</summary>
+    public const string Funktionen = "Funktionen";
 
     public static readonly IReadOnlyList<string> Alle =
         [Umgebung, EventStore, Cluster, Rechner, Backend, Schreibpfad, Lebenszyklus, Konsum, Transport, Identitaeten, Stores, Logging];

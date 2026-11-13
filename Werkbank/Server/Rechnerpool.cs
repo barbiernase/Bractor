@@ -84,7 +84,7 @@ public sealed class Rechnerpool(Umgebungen umgebungen, Instanzen instanzen)
         if (!gesetzt) inhalt[abschnitt] = wert;
     }
 
-    /// <summary>Wer den Rechner nennt: das Backend, Instanzen der Graphen, App-Instanzen.</summary>
+    /// <summary>Wer den Rechner nennt: das Backend, Instanzen der Graphen, App-Instanzen, Instanzen der Funktionen ohne Eingang.</summary>
     private List<string> Nutzer(string umgebung, JsonObject inhalt, string name)
     {
         var aus = new List<string>();
@@ -96,6 +96,8 @@ public sealed class Rechnerpool(Umgebungen umgebungen, Instanzen instanzen)
             if ((string?)i?[nameof(GraphInstanzKonfig.Rechner)] == name) aus.Add("Instanz " + instanz);
         foreach (var (app, a) in instanzen.Liste(umgebung, Projektstruktur.AppsOrdner))
             if (((string?)a?[nameof(AppInstanzKonfig.Rechner)] ?? Rechnerregeln.Standard) == name) aus.Add("App-Instanz " + app);
+        foreach (var (instanz, f) in instanzen.Liste(umgebung, Projektstruktur.FunktionenOrdner))
+            if (((string?)f?[nameof(FunktionsInstanzKonfig.Rechner)] ?? Rechnerregeln.Standard) == name) aus.Add("Funktions-Instanz " + instanz);
         return aus;
     }
 }

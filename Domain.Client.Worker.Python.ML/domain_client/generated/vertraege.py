@@ -1,7 +1,7 @@
 # GENERIERT von Cqrs.Codegen aus den Apps der Domäne (record X : IApp<Client>, docs/konzept-akteure.md §4).
 # Nicht von Hand ändern — ./codegen.sh --force erzeugt die Datei neu, ./codegen.sh --check prüft auf Drift.
 #
-# Je App eine abstrakte Basis aus den Akteuren ihres Clients (ohne die Nachrichten ihrer Quellen): je gehörtem Event oder Hinweis eine
+# Je App eine abstrakte Basis aus den Akteuren ihres Clients: je gehörtem Event oder Hinweis eine
 # Methode `auf_<event>` — die Reaktion (Commands des IDarf, gern in Stücken: yield) oder nichts (Kenntnis). Die Basis verdrahtet den
 # Dispatch und meldet App + Hash am Handshake.
 from __future__ import annotations
@@ -252,18 +252,6 @@ class ArbeitsplatzAppBasis(ClientVertragBasis[S]):
         ...
 
 
-class KameraAppBasis(ClientVertragBasis[S]):
-    """App Domain.Akteure.KameraApp des Clients Linienrechner — verkörpert KameraSystem."""
-
-    APP: ClassVar[str] = "KameraApp"
-    CLIENT: ClassVar[str] = "Linienrechner"
-    AKTEURE: ClassVar[tuple] = ("KameraSystem",)
-    VERTRAG_HASH: ClassVar[str] = "b686e16c8f020297"
-    HOERT: ClassVar[dict] = {}
-    SPONTAN: ClassVar[tuple] = ()   # IDarf der Akteure: Commands und Hinweise
-    FRAGT: ClassVar[tuple] = ()   # IDarf der Akteure: ihre Queries
-
-
 class KlassifikationsAppBasis(ClientVertragBasis[S]):
     """App Domain.Akteure.KlassifikationsApp des Clients KlassifikationsWorker — verkörpert Klassifizierer."""
 
@@ -347,7 +335,6 @@ class TrainingsAppBasis(ClientVertragBasis[S]):
 
 __all__ = [
     "ArbeitsplatzAppBasis",
-    "KameraAppBasis",
     "KlassifikationsAppBasis",
     "ReaktionsAppBasis",
     "TrainingsAppBasis",

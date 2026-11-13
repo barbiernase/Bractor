@@ -1,0 +1,6 @@
+{
+  "Funktion": "Dateiwaechter",
+  "Rechner": "grpc1",
+  "Pfad": "/data/input",
+  "Kennung": "PfadGroesseZeit"
+}

@@ -167,75 +167,77 @@ public interface IPost { Task SendeAsync(string an); }
     }
 
     [Fact]
-    public void Eine_Quellart_lauscht_ihre_Rechnung_ruft_Lausche_und_der_Baustein_nennt_ihre_Meldungen()
+    public void Eine_Funktion_ohne_Eingang_rechnet_von_selbst_und_der_Baustein_nennt_ihre_Meldungen()
     {
         var (quelle, ids, fehler) = Bausteine(@"namespace Probe {
-            public sealed class Wecker : IQuellart
+            public sealed class Wecker : IFunktion
             {
-                public async IAsyncEnumerable<OneOf<Faellig, Erinnert>> Lausche([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+                public async IAsyncEnumerable<OneOf<Faellig, Erinnert>> Auf([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
                 { await Task.CompletedTask; yield break; }
             } }");
 
         ids.Should().BeEmpty();
         fehler.Should().BeEmpty();
-        quelle.Should().Contain("\"Wecker\",").And.Contain("Lausche: 0, Meldet: new Type[] { typeof(global::Probe.Faellig), typeof(global::Probe.Erinnert) })",
-            "der Läufer übersetzt, was sie meldet — der Start prüft je Meldung eine Übersetzung der Akteur-Seite");
-        quelle.Should().Contain("case 0: return Ausgaben.StromAsync(f.Lausche(ct), y => (object?)y.Value, ct);");
+        quelle.Should().Contain("\"Wecker\",").And.Contain("Selbst: 0, Meldet: new Type[] { typeof(global::Probe.Faellig), typeof(global::Probe.Erinnert) })",
+            "der Läufer übersetzt, was sie meldet — der Start prüft je Meldung eine Übersetzung nach dem Typ");
+        quelle.Should().Contain("case 0: return Ausgaben.StromAsync(f.Auf(ct), y => (object?)y.Value, ct);");
     }
 
     [Theory]
-    [InlineData("public IEnumerable<Faellig> Lausche(CancellationToken ct) => [];", "kein asynchroner Strom")]
-    [InlineData("public async IAsyncEnumerable<Faellig> Lausche() { await Task.CompletedTask; yield break; }", "ohne Abbruch")]
-    [InlineData("public async IAsyncEnumerable<Mahne> Lausche(CancellationToken ct) { await Task.CompletedTask; yield break; }", "ein Command ist keine Meldung")]
-    [InlineData("public async IAsyncEnumerable<Ueberfaellig> Lausche(CancellationToken ct) { await Task.CompletedTask; yield break; }", "auch ein Command ohne Ziel nicht")]
-    [InlineData("public async IAsyncEnumerable<Faellig> Lausche(CancellationToken ct) { await Task.CompletedTask; yield break; } "
-        + "public Mahne Auf(Bezahlt b) => null!;", "Lausche und Auf")]
-    [InlineData("public Mahne Auf(Bezahlt b) => null!;", "eine Quellart ohne Lausche")]
-    public void Eine_Quellart_ausser_Form_ist_CQRS100(string methoden, string worum)
+    [InlineData("public IEnumerable<Faellig> Auf(CancellationToken ct) => [];", "kein asynchroner Strom")]
+    [InlineData("public async IAsyncEnumerable<Faellig> Auf() { await Task.CompletedTask; yield break; }", "ohne Abbruch")]
+    [InlineData("public async IAsyncEnumerable<Mahne> Auf(CancellationToken ct) { await Task.CompletedTask; yield break; }", "ein Command ist keine Meldung")]
+    [InlineData("public async IAsyncEnumerable<Ueberfaellig> Auf(CancellationToken ct) { await Task.CompletedTask; yield break; }", "auch ein Command ohne Ziel nicht")]
+    [InlineData("public async IAsyncEnumerable<Faellig> Auf(CancellationToken ct) { await Task.CompletedTask; yield break; } "
+        + "public Mahne Auf(Bezahlt b) => null!;", "mit und ohne Eingang zugleich")]
+    public void Eine_Funktion_ohne_Eingang_ausser_Form_ist_CQRS100(string methoden, string worum)
     {
-        var (quelle, ids, _) = Bausteine("namespace Probe { public sealed class Falsch : IQuellart { " + methoden + " } }");
+        var (quelle, ids, _) = Bausteine("namespace Probe { public sealed class Falsch : IFunktion { " + methoden + " } }");
         ids.Should().Contain("CQRS100", worum);
         quelle.Should().NotContain("\"Falsch\",");
     }
 
-    // ── Annahme (IAnnahme<TMeldung>, docs/04 §4.7): eine Quellart, deren Meldungen der Host annimmt — kein Lausche, was sie meldet, ist das Typargument ──
+    [Fact]
+    public void Eine_Funktion_ohne_Eingang_hat_keinen_gesicherten_Zustand()
+    {
+        var (quelle, ids, _) = Bausteine(@"namespace Probe {
+            public sealed class Gesehen { public int N { get; set; } }
+            public sealed class Wecker(IZustand<Gesehen> z) : IFunktion {
+                public async IAsyncEnumerable<Faellig> Auf(CancellationToken ct) { await Task.CompletedTask; yield break; } } }");
+        ids.Should().Contain("CQRS100", "was sie gesehen hat, merkt sie sich selbst — nach einem Neustart meldet sie erneut, das Backend verwirft es");
+        quelle.Should().NotContain("\"Wecker\",");
+    }
+
+    // ── Annahme (IAnnahme<TMeldung>, docs/04 §4.7): eine Funktion ohne Eingang, deren Meldungen der Rechnerdienst annimmt — kein Auf, was sie meldet,
+    //    ist das Typargument ──
 
     [Fact]
-    public void Eine_Annahme_lauscht_nicht_und_der_Baustein_nennt_ihre_Meldung_aus_dem_Typargument()
+    public void Eine_Annahme_rechnet_nicht_und_der_Baustein_nennt_ihre_Meldung_aus_dem_Typargument()
     {
         var (quelle, ids, fehler) = Bausteine(@"namespace Probe {
             public sealed record Hakenkonfig(string Pfad, string? Schluessel = null);
-            public sealed class Haken(Hakenkonfig konfig) : IAnnahme<Aufruf> { public Hakenkonfig Konfig { get; } = konfig; } }");
+            public sealed class Haken(Hakenkonfig konfig) : IFunktion, IAnnahme<Aufruf> { public Hakenkonfig Konfig { get; } = konfig; } }");
 
         ids.Should().BeEmpty();
         fehler.Should().BeEmpty();
         quelle.Should().Contain("\"Haken\",").And.Contain("Annahme: true, Meldet: new Type[] { typeof(global::Abstractions.Aufruf) })",
-            "was eine Annahme meldet, steht im Typargument — der Start prüft dafür eine Übersetzung der Akteur-Seite");
-        // Nur der Baustein des Hakens: in derselben Tabelle stehen auch die lauschenden Quellarten des Frameworks (Core/Katalog).
+            "was eine Annahme meldet, steht im Typargument — der Start prüft dafür eine Übersetzung nach dem Typ");
+        // Nur der Baustein des Hakens: in derselben Tabelle stehen auch die Funktionen ohne Eingang des Frameworks (Core/Katalog).
         var haken = quelle[quelle.IndexOf("\"Haken\",", StringComparison.Ordinal)..];
         haken = haken[..Math.Max(0, haken.IndexOf("new FunktionsBaustein(", StringComparison.Ordinal) is var n && n > 0 ? n : haken.Length)];
-        haken.Should().NotContain("Lausche: ", "eine Annahme hat kein Lausche — ihre Meldungen nimmt der Host an");
+        haken.Should().NotContain("Selbst: ", "eine Annahme hat kein Auf — ihre Meldungen nimmt der Rechnerdienst an");
     }
 
     [Theory]
-    [InlineData("public sealed class Falsch : IAnnahme<Aufruf> { public async IAsyncEnumerable<Aufruf> Lausche(CancellationToken ct) "
-        + "{ await Task.CompletedTask; yield break; } }", "eine Annahme lauscht nicht")]
-    [InlineData("public sealed class Falsch : IAnnahme<Faellig> { }", "der Host baut aus dem HTTP-Aufruf einen Aufruf — eine andere Meldung kann er nicht annehmen")]
-    [InlineData("public sealed class Falsch : IAnnahme<Aufruf> { public Mahne Auf(Bezahlt b) => null!; }", "eine Annahme nimmt keine Eingänge")]
+    [InlineData("public sealed class Falsch : IFunktion, IAnnahme<Aufruf> { public async IAsyncEnumerable<Aufruf> Auf(CancellationToken ct) "
+        + "{ await Task.CompletedTask; yield break; } }", "eine Annahme rechnet nicht")]
+    [InlineData("public sealed class Falsch : IFunktion, IAnnahme<Faellig> { }", "der Rechnerdienst baut aus dem HTTP-Aufruf einen Aufruf — eine andere Meldung kann er nicht annehmen")]
+    [InlineData("public sealed class Falsch : IFunktion, IAnnahme<Aufruf> { public Mahne Auf(Bezahlt b) => null!; }", "eine Annahme nimmt keine Eingänge")]
     public void Eine_Annahme_ausser_Form_ist_CQRS100(string klasse, string worum)
     {
         var (quelle, ids, _) = Bausteine("namespace Probe { " + klasse + " }");
         ids.Should().Contain("CQRS100", worum);
         quelle.Should().NotContain("\"Falsch\",");
-    }
-
-    [Fact]
-    public void Eine_Funktion_lauscht_nicht_was_draussen_gefunden_wird_meldet_eine_Quellart()
-    {
-        var (quelle, ids, _) = Bausteine(@"namespace Probe { public sealed class Lauscher : IFunktion {
-            public async IAsyncEnumerable<Faellig> Lausche(CancellationToken ct) { await Task.CompletedTask; yield break; } } }");
-        ids.Should().Contain("CQRS100", "eine Funktion mit Lausche ist keine Quelle mehr — sie stünde in einem Graphen");
-        quelle.Should().NotContain("\"Lauscher\",");
     }
 
     [Fact]
@@ -254,8 +256,8 @@ public interface IPost { Task SendeAsync(string an); }
     }
 
     /// <summary>
-    /// Der Serializer-Kontext der Komposition, wie ihn der Codegen-Prepass um die Zustände ergänzt (hier von Hand, für die Probe). Die Quellarten aus
-    /// Core haben keinen gesicherten Zustand.
+    /// Der Serializer-Kontext der Komposition, wie ihn der Codegen-Prepass um die Zustände ergänzt (hier von Hand, für die Probe). Die Funktionen ohne
+    /// Eingang aus Core haben keinen gesicherten Zustand.
     /// </summary>
     private const string Kontext = @"
         namespace Infrastructure.Serialization {

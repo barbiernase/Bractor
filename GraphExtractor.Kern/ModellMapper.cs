@@ -184,7 +184,7 @@ public static class ModellMapper
             Uebersetzungen = dom.Uebersetzungen.Select(x => new Uebersetzung
             {
                 Name = x.Name, Namespace = x.Namespace, Ein = x.Ein, Aus = x.Aus, Felder = x.Felder, Usings = x.Usings,
-                Quellen = x.Quellen, Ziele = x.Ziele, Fehler = x.Fehler, AkteurSeite = x.AkteurSeite, Doku = x.Doku, Datei = Rel(x.Datei),
+                Quellen = x.Quellen, Ziele = x.Ziele, Fehler = x.Fehler, Doku = x.Doku, Datei = Rel(x.Datei),
             }).ToList(),
             Lesen = Leseseite(dom),
         });

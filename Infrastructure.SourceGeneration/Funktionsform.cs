@@ -18,11 +18,10 @@ namespace Infrastructure.SourceGeneration
     {
         private const string A = "Abstractions.";
         public const string IFunktion = A + "IFunktion";
-        public const string IQuellart = A + "IQuellart";
         public const string IMeldung = A + "IMeldung";
-        /// <summary>Die annehmende Quellart (<c>IAnnahme&lt;TMeldung&gt;</c>): der Host nimmt ihre Meldungen an, sie lauscht nicht.</summary>
+        /// <summary>Die annehmende Funktion ohne Eingang (<c>IAnnahme&lt;TMeldung&gt;</c>): der Rechnerdienst nimmt ihre Meldungen an, sie rechnet nicht.</summary>
         public const string IAnnahme = A + "IAnnahme`1";
-        /// <summary>Was eine Annahme heute meldet: der Host nimmt über HTTP an und baut daraus einen <c>Aufruf</c>.</summary>
+        /// <summary>Was eine Annahme heute meldet: der Rechnerdienst nimmt über HTTP an und baut daraus einen <c>Aufruf</c>.</summary>
         public const string Aufruf = A + "Aufruf";
 
         /// <summary>Der Eingang eines <c>Auf</c> (genau einer je Auf): Parametername und der Typ, den er nimmt.</summary>
@@ -72,33 +71,34 @@ namespace Infrastructure.SourceGeneration
             public List<(INamedTypeSymbol Eingang, Location Ort)> Doppelt = new List<(INamedTypeSymbol, Location)>();
             /// <summary>Der Typ des Zustands (<c>IZustand&lt;T&gt;</c> im Konstruktor einer Klasse, docs/04 §4.4) — null = ohne Zustand.</summary>
             public INamedTypeSymbol? Zustand;
-            /// <summary>Hat die Funktion einen Einstieg — einen Command, oder lauscht sie? Wer nur Events hört, hätte keinen
+            /// <summary>Hat die Funktion einen Einstieg — einen Command, oder rechnet sie ohne Eingang? Wer nur Events hört, hätte keinen
             /// (CQRS100): eine Funktion liest nie das Log.</summary>
-            public bool MitEinstieg => Lausche != null || Annahme != null || Aufs.Any(a => a.Command);
+            public bool MitEinstieg => Selbst != null || Annahme != null || Aufs.Any(a => a.Command);
 
             /// <summary>Ein Event-Eingang ist eine ANTWORT: ein Ziel entschied es auf einen ihrer Commands hin; sie hört es nur so, nie aus dem Log
             /// (dass einer ihrer Commands es entscheiden kann, prüft das Gesamtbild).</summary>
             public bool IstAntwort(Auf a) => !a.Command;
 
             /// <summary>
-            /// Die Methode <c>Lausche(CancellationToken)</c> einer QUELLART (<c>IQuellart</c>, docs/04 §4.7) — ohne Ports, ihr Strom gibt je Element eine
-            /// Meldung (<c>IMeldung</c>); null = keine Quellart. Sie steht nicht in <see cref="Aufs"/>; die Rechnung ruft sie unter der Nummer
+            /// Das <c>Auf(CancellationToken)</c> einer FUNKTION OHNE EINGANG (docs/04 §4.7) — ohne Ports, ihr Strom gibt je Element eine Meldung
+            /// (<c>IMeldung</c>); null = eine Funktion mit Eingang. Es steht nicht in <see cref="Aufs"/>; die Rechnung ruft es unter der Nummer
             /// <c>Aufs.Count</c>.
             /// </summary>
-            public Auf? Lausche;
-
-            /// <summary>Eine Quellart (<c>IQuellart</c>): sie lauscht und steht nie in einem Graphen; ihr Akteur gibt hinein, was sie meldet.</summary>
-            public bool Quellart;
+            public Auf? Selbst;
 
             /// <summary>
-            /// Eine ANNEHMENDE Quellart (<c>IAnnahme&lt;TMeldung&gt;</c>): was sie meldet — das Typargument (eine Meldung) —; null = keine Annahme. Sie hat
-            /// kein <c>Lausche</c>: ihre Meldungen nimmt der Host an.
+            /// Eine ANNEHMENDE Funktion ohne Eingang (<c>IAnnahme&lt;TMeldung&gt;</c>): was sie meldet — das Typargument (eine Meldung) —; null = keine
+            /// Annahme. Sie hat kein <c>Auf</c>: ihre Meldungen nimmt der Rechnerdienst an.
             /// </summary>
             public INamedTypeSymbol? Annahme;
 
-            /// <summary>Was eine Quellart meldet: aus der Signatur von <c>Lausche</c> bzw. dem Typargument von <c>IAnnahme</c>.</summary>
+            /// <summary>Eine Funktion ohne Eingang: sie rechnet von selbst (<see cref="Selbst"/>) oder nimmt an (<see cref="Annahme"/>) — nie ein Knoten
+            /// eines Graphen, sie läuft als Instanz auf einem Rechner.</summary>
+            public bool OhneEingang => Selbst != null || Annahme != null;
+
+            /// <summary>Was eine Funktion ohne Eingang meldet: aus der Signatur ihres <c>Auf</c> bzw. dem Typargument von <c>IAnnahme</c>.</summary>
             public IEnumerable<INamedTypeSymbol> Meldet =>
-                Lausche != null ? Lausche.Ausgaben : Annahme != null ? new[] { Annahme } : Enumerable.Empty<INamedTypeSymbol>();
+                Selbst != null ? Selbst.Ausgaben : Annahme != null ? new[] { Annahme } : Enumerable.Empty<INamedTypeSymbol>();
         }
 
         /// <summary>Der Name einer Funktion (Baustein, Wirker, Spur): der Klassenname, bei einer generischen mit ihren Typargumenten
@@ -124,12 +124,17 @@ namespace Infrastructure.SourceGeneration
         }
 
         /// <summary>
-        /// Ist <paramref name="t"/> eine QUELLART (<c>IQuellart</c>, docs/04 §4.7)? Eine konkrete Klasse mit <c>Lausche</c> (oder eine Annahme,
-        /// <c>IAnnahme&lt;TMeldung&gt;</c>, deren Meldungen der Host annimmt): sie meldet, was sie draußen findet;
-        /// eine Übersetzung der Akteur-Seite macht daraus eine Nachricht, die der Akteur eines Eingangs darf. Nie ein Knoten eines Graphen.
+        /// Ist <paramref name="t"/> eine FUNKTION OHNE EINGANG (docs/04 §4.7)? Eine Funktion mit einem <c>Auf</c>, das nur einen Abbruch nimmt, oder eine
+        /// Annahme (<c>IAnnahme&lt;TMeldung&gt;</c>, deren Meldungen der Rechnerdienst annimmt): sie meldet, was sie draußen findet, und läuft als Instanz
+        /// auf einem Rechner; eine Übersetzung macht aus ihrer Meldung nach dem Typ einen Command. Nie ein Knoten eines Graphen.
         /// </summary>
-        public static bool IstQuellart(INamedTypeSymbol t) =>
-            Name(t) != IQuellart && t.TypeKind == TypeKind.Class && !t.IsAbstract && Hat(t, IQuellart);
+        public static bool IstOhneEingang(INamedTypeSymbol t) =>
+            IstFunktion(t) && t.TypeKind == TypeKind.Class && (Annahmen(t).Any() || t.GetMembers(Abstractions.Funktionsvertrag.Auf).OfType<IMethodSymbol>()
+                .Any(m => m.MethodKind == MethodKind.Ordinary && OhneNachricht(m)));
+
+        /// <summary>Nimmt das <c>Auf</c> keine Nachricht — höchstens einen Abbruch? Dann ist es das <c>Auf</c> einer Funktion ohne Eingang.</summary>
+        private static bool OhneNachricht(IMethodSymbol m) =>
+            m.Parameters.Length == 0 || m.Parameters.Length == 1 && Name(m.Parameters[0].Type) == "System.Threading.CancellationToken";
 
         /// <summary>
         /// Die <c>IAnnahme&lt;TMeldung&gt;</c>-Schnittstellen von <paramref name="t"/> (eine Annahme nennt genau eine) — leer = keine Annahme.
@@ -137,7 +142,7 @@ namespace Infrastructure.SourceGeneration
         public static IEnumerable<INamedTypeSymbol> Annahmen(INamedTypeSymbol t) =>
             t.AllInterfaces.Where(i => i.IsGenericType && Name(i) == IAnnahme);
 
-        /// <summary>Ist <paramref name="t"/> eine Meldung einer Quellart (<c>IMeldung</c>)?</summary>
+        /// <summary>Ist <paramref name="t"/> eine Meldung (<c>IMeldung</c>), was eine Funktion ohne Eingang ausgibt?</summary>
         public static bool IstMeldung(ITypeSymbol t) => Name(t) != IMeldung && Hat(t, IMeldung);
 
         /// <summary>Hat <paramref name="t"/> eine Methode <c>Auf</c> (einen Eingang)?</summary>
@@ -163,7 +168,7 @@ namespace Infrastructure.SourceGeneration
             var alle = typen.ToList();
             var klassen = alle.Where(k => k.TypeKind == TypeKind.Class && !k.IsAbstract).ToList();
             var m = new Technikmenge();
-            var offen = new Queue<INamedTypeSymbol>(klassen.Where(k => IstFunktion(k) || IstQuellart(k)));
+            var offen = new Queue<INamedTypeSymbol>(klassen.Where(IstFunktion));
             var besucht = new HashSet<string>();
             while (offen.Count > 0)
             {
@@ -227,10 +232,10 @@ namespace Infrastructure.SourceGeneration
         }
 
 
-        /// <summary>Liest die Form einer Funktion bzw. einer Quellart (<see cref="IstFunktion"/> oder <see cref="IstQuellart"/> vorausgesetzt).</summary>
+        /// <summary>Liest die Form einer Funktion (<see cref="IstFunktion"/> vorausgesetzt) — auch einer ohne Eingang.</summary>
         public static Form Lies(INamedTypeSymbol t)
         {
-            var f = new Form { Typ = t, Quellart = Hat(t, IQuellart) };
+            var f = new Form { Typ = t };
             var ort = t.Locations.FirstOrDefault() ?? Location.None;
             // Eine Funktion ist eine Klasse im Host: was draußen gerechnet wird, rechnet ein Client, der auf ein Fakt reagiert (IHoert).
             if (t.TypeKind == TypeKind.Interface)
@@ -240,12 +245,6 @@ namespace Infrastructure.SourceGeneration
                 return f;
             }
             f.Zustand = ZustandVon(t, f.Fehler);
-            // Eine Quellart läuft im Rechnerdienst auf ihrem Rechner — das Framework sichert für sie nichts (docs/10 E18): was
-            //   sie schon gesehen hat, merkt sie sich selbst; meldet sie ein Element erneut, trägt es dieselbe Kennung, und die Inbox verwirft es.
-            if (f.Quellart && ZustandsParameter(t).FirstOrDefault() is { } z)
-                f.Fehler.Add(("eine Quellart hat keinen gesicherten Zustand (IZustand<T>) — was sie schon gesehen hat, merkt sie sich selbst (im Speicher, "
-                    + "in einer eigenen Datei); meldet sie ein Element erneut, trägt es dieselbe Kennung aus dem Inhalt, und das Backend verwirft es",
-                    z.Locations.FirstOrDefault() ?? ort));
             // Eine generische Funktion (Bildverkleinerung<TFormat>) ist erlaubt: die offene Definition ist eine Blaupause, ein Knoten nennt sie mit
             //   Typargument — das unterscheidet gleiche Funktionen mit verschiedenem Ausgang (Entscheidung 4).
 
@@ -259,6 +258,13 @@ namespace Infrastructure.SourceGeneration
                     continue;
                 }
                 if (m.IsGenericMethod) { f.Fehler.Add(("ein Auf ist nicht generisch", mOrt)); continue; }
+                // Ein Auf ohne Nachricht (höchstens ein Abbruch): die Funktion rechnet von selbst — genau eines, sonst nichts.
+                if (OhneNachricht(m))
+                {
+                    if (f.Selbst != null) { f.Fehler.Add(("eine Funktion ohne Eingang hat genau ein Auf ohne Nachricht", mOrt)); continue; }
+                    f.Selbst = LiesSelbst(m, mOrt, f.Fehler);
+                    continue;
+                }
                 var auf = LiesAuf(m, mOrt, f.Fehler);
                 if (auf == null) continue;
                 // R2: je Typ höchstens ein Port über alle Auf eines Knotens (sonst wäre unklar, was die Nachricht auslöst).
@@ -267,22 +273,10 @@ namespace Infrastructure.SourceGeneration
                 foreach (var e in auf.Eingaenge) gesehen[Voll(e)] = auf;
                 f.Aufs.Add(auf);
             }
-            foreach (var m in t.GetMembers(Abstractions.Funktionsvertrag.Lausche).OfType<IMethodSymbol>().Where(m => m.MethodKind == MethodKind.Ordinary))
-            {
-                var mOrt = m.Locations.FirstOrDefault() ?? ort;
-                if (!f.Quellart)
-                {
-                    f.Fehler.Add(("eine Funktion lauscht nicht — was draußen gefunden wird, meldet eine Quellart (IQuellart); sie steht in keinem Graphen, "
-                        + "ihr Akteur gibt über eine Übersetzung hinein, was sie meldet", mOrt));
-                    continue;
-                }
-                if (f.Lausche != null) { f.Fehler.Add(("eine Quellart lauscht genau einmal (ein Lausche)", mOrt)); continue; }
-                f.Lausche = LiesLausche(m, mOrt, f.Fehler);
-            }
-            if (f.Quellart && f.Aufs.Count > 0)
-                f.Fehler.Add(("eine Quellart lauscht nur (Lausche) und nimmt keine Eingänge — was sie meldet, übersetzt die Akteur-Seite in eine Nachricht "
-                    + "des Akteurs", f.Aufs[0].Methode.Locations.FirstOrDefault() ?? ort));
-            // Eine ANNAHME (IAnnahme<TMeldung>): der Host nimmt ihre Meldungen an — sie lauscht nicht; was sie meldet, steht im Typargument.
+            if (f.Selbst != null && f.Aufs.Count > 0)
+                f.Fehler.Add(("eine Funktion ohne Eingang rechnet nur von selbst (ein Auf ohne Nachricht) und nimmt keine Nachricht — eine Funktion mit Eingang "
+                    + "ist ein Knoten eines Graphen, eine ohne läuft als Instanz auf einem Rechner; nie beides", f.Aufs[0].Methode.Locations.FirstOrDefault() ?? ort));
+            // Eine ANNAHME (IAnnahme<TMeldung>): der Rechnerdienst nimmt ihre Meldungen an — sie rechnet nicht; was sie meldet, steht im Typargument.
             var annahmen = Annahmen(t).ToList();
             if (annahmen.Count > 1)
                 f.Fehler.Add(($"'{t.Name}' nimmt mehrfach an ({string.Join(", ", annahmen.Select(a => a.ToDisplayString()))}) — eine Annahme meldet genau "
@@ -290,24 +284,27 @@ namespace Infrastructure.SourceGeneration
             else if (annahmen.Count == 1)
             {
                 var m = annahmen[0].TypeArguments[0] as INamedTypeSymbol;
-                if (f.Lausche != null)
-                    f.Fehler.Add(($"'{t.Name}' nimmt an (IAnnahme) und lauscht — eine Annahme lauscht nicht: ihre Meldungen nimmt der Host an "
-                        + "(POST /eingang/webhook/<Pfad>); nimm Lausche weg oder IAnnahme", f.Lausche.Methode.Locations.FirstOrDefault() ?? ort));
+                if (f.Selbst != null || f.Aufs.Count > 0)
+                    f.Fehler.Add(($"'{t.Name}' nimmt an (IAnnahme) und hat ein Auf — eine Annahme rechnet nicht: ihre Meldungen nimmt der Rechnerdienst an "
+                        + "(POST /eingang/webhook/<Pfad>); nimm das Auf weg oder IAnnahme", ort));
                 else if (m == null || !IstMeldung(m) || m.IsAbstract || m.TypeKind == TypeKind.Interface)
                     f.Fehler.Add(($"'{t.Name}' nimmt '{annahmen[0].TypeArguments[0].ToDisplayString()}' an — eine Annahme meldet eine konkrete Meldung (IMeldung)", ort));
                 else if (Name(m) != Aufruf)
                     f.Fehler.Add(($"'{t.Name}' nimmt '{m.Name}' an — der Host nimmt über HTTP an und baut daraus einen Aufruf (Kennung, Inhalt): eine Annahme "
-                        + "ist IAnnahme<Aufruf>; was der Aufruf trägt, macht die Übersetzung der Akteur-Seite zur Nachricht des Akteurs", ort));
+                        + "ist IAnnahme<Aufruf>; was der Aufruf trägt, macht eine Übersetzung zum Command", ort));
                 else f.Annahme = m;
             }
-            if (f.Quellart && f.Lausche == null && annahmen.Count == 0 && f.Fehler.Count == 0)
-                f.Fehler.Add(($"'{t.Name}' ist eine Quellart ohne {Abstractions.Funktionsvertrag.Lausche} — sie lauscht und meldet je Element eine Meldung "
-                    + "(IMeldung), oder sie nimmt an (IAnnahme<Aufruf>: der Host nimmt ihre Meldungen an)", ort));
+            // Eine Funktion ohne Eingang läuft im Rechnerdienst auf ihrem Rechner — das Framework sichert für sie nichts (docs/04 §4.7): was sie schon
+            //   gesehen hat, merkt sie sich selbst; meldet sie ein Element erneut, trägt es dieselbe Kennung, und die Inbox verwirft es.
+            if (f.OhneEingang && ZustandsParameter(t).FirstOrDefault() is { } z)
+                f.Fehler.Add(("eine Funktion ohne Eingang hat keinen gesicherten Zustand (IZustand<T>) — was sie schon gesehen hat, merkt sie sich selbst (im "
+                    + "Speicher, in einer eigenen Datei); meldet sie ein Element erneut, trägt es dieselbe Kennung aus dem Inhalt, und das Backend verwirft es",
+                    z.Locations.FirstOrDefault() ?? ort));
             // Eine Funktion liest nie das Log: wer nur Events hört, hätte keinen Einstieg — ein Event hört sie nur als Antwort auf einen eigenen Command.
             if (f.Aufs.Count > 0 && !f.MitEinstieg)
                 f.Fehler.Add(("sie hört nur Events — eine Funktion liest nie das Log: sie nimmt einen Command (ohne Ziel); ein Event nur als "
                     + "Antwort auf einen eigenen Command", ort));
-            if (gesehen.Count == 0 && f.Lausche == null && f.Annahme == null && f.Doppelt.Count == 0 && f.Fehler.Count == 0)
+            if (gesehen.Count == 0 && f.Selbst == null && f.Annahme == null && f.Doppelt.Count == 0 && f.Fehler.Count == 0)
                 f.Fehler.Add(($"'{t.Name}' hat kein {Abstractions.Funktionsvertrag.Auf} — eine Funktion hört mindestens einen Eingang; Technik hinter einer "
                     + "Funktion trägt keinen Marker (sie steht nur im Konstruktor ihres Halters)", ort));
             return f;
@@ -325,13 +322,13 @@ namespace Infrastructure.SourceGeneration
             || t is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false, IsGenericType: true } g && Hat(g, A + "ICommand") && !Hat(g, A + "IAggregatCommand");
 
         /// <summary>
-        /// <c>IAsyncEnumerable&lt;T&gt; Lausche(CancellationToken ct)</c>: öffentlich, ein Abbruch als einziger Parameter, ein asynchroner Strom von
-        /// Meldungen (<c>IMeldung</c>, auch als OneOf). Was sie meldet, steht vollständig in der Signatur.
+        /// <c>IAsyncEnumerable&lt;T&gt; Auf(CancellationToken ct)</c> einer Funktion ohne Eingang: ein Abbruch als einziger Parameter, ein asynchroner Strom
+        /// von Meldungen (<c>IMeldung</c>, auch als OneOf — mehrere Fälle sind mehrere Ausgänge). Was sie meldet, steht vollständig in der Signatur.
         /// </summary>
-        private static Auf? LiesLausche(IMethodSymbol m, Location ort, List<(string, Location)> fehler)
+        private static Auf? LiesSelbst(IMethodSymbol m, Location ort, List<(string, Location)> fehler)
         {
-            const string form = "eine Quellart lauscht so: public async IAsyncEnumerable<T> Lausche([EnumeratorCancellation] CancellationToken ct) — T eine "
-                + "Meldung (IMeldung: ein Record mit der Kennung seines Elements; auch als OneOf)";
+            const string form = "eine Funktion ohne Eingang rechnet so: public async IAsyncEnumerable<T> Auf([EnumeratorCancellation] CancellationToken ct) — "
+                + "T eine Meldung (IMeldung: ein Record mit der Kennung seines Elements; auch als OneOf)";
             if (m.DeclaredAccessibility != Accessibility.Public || m.IsStatic || m.IsGenericMethod || m.Parameters.Length != 1
                 || Name(m.Parameters[0].Type) != "System.Threading.CancellationToken"
                 || m.ReturnType is not INamedTypeSymbol { IsGenericType: true } r || Name(r) != "System.Collections.Generic.IAsyncEnumerable`1")

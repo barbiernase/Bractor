@@ -33,9 +33,10 @@ public sealed record FunktionsEingang(Type Typ, bool Strom, IReadOnlyList<Type> 
 /// <param name="Dienste">Was der Konstruktor der Klasse braucht (Dienste, Konfig-Records) — für die Boot-Prüfung der Bindung.</param>
 /// <param name="Rechne">Die Rechnung: Eingang → Strom der Ausgaben (Commands, Hinweise), wie die Signatur sie zulässt (null = draußen).</param>
 /// <param name="Zustand">Der Zustand (<c>IZustand&lt;T&gt;</c> im Konstruktor, docs/04 §4.4), gesichert je Instanz und Knoten — null = ohne Zustand.</param>
-/// <param name="Lausche">Eine Quellart (<c>IQuellart</c>): die Nummer, unter der die Rechnung ihr <c>Lausche</c> ruft (null = eine Funktion).</param>
-/// <param name="Meldet">Was eine Quellart meldet (ihre Meldungen, <c>IMeldung</c>).</param>
-/// <param name="Annahme">Eine ANNEHMENDE Quellart (<c>IAnnahme&lt;TMeldung&gt;</c>): sie lauscht nicht, ihre Meldungen nimmt der Host an.</param>
+/// <param name="Selbst">Eine Funktion ohne Eingang (docs/04 §4.7): die Nummer, unter der die Rechnung ihr <c>Auf</c> ohne Nachricht ruft (null = eine
+/// Funktion mit Eingang).</param>
+/// <param name="Meldet">Was eine Funktion ohne Eingang meldet (ihre Meldungen, <c>IMeldung</c>).</param>
+/// <param name="Annahme">Eine ANNEHMENDE Funktion ohne Eingang (<c>IAnnahme&lt;TMeldung&gt;</c>): sie rechnet nicht, ihre Meldungen nimmt der Rechnerdienst an.</param>
 public sealed record FunktionsBaustein(
     Type Typ,
     string Name,
@@ -44,12 +45,12 @@ public sealed record FunktionsBaustein(
     IReadOnlyList<Type> Dienste,
     FunktionsRechnung? Rechne,
     FunktionsZustandsform? Zustand = null,
-    int? Lausche = null,
+    int? Selbst = null,
     IReadOnlyList<Type>? Meldet = null,
     bool Annahme = false)
 {
-    /// <summary>Eine Quellart — sie lauscht oder nimmt an.</summary>
-    public bool Quellart => Lausche is not null || Annahme;
+    /// <summary>Eine Funktion ohne Eingang — sie rechnet von selbst oder nimmt an; sie läuft als Instanz auf einem Rechner, nie in einem Graphen.</summary>
+    public bool OhneEingang => Selbst is not null || Annahme;
 
     /// <summary>Der Wirker im Log (Spur): <c>funktion:&lt;Name&gt;</c>.</summary>
     public string Wirker => WirkerId.FuerFunktion(Name);

@@ -1,38 +1,14 @@
 using Abstractions;
-using Core.Katalog;
 using Sondenkatalog.Katalog;
 
-// SONDE — die Ablage und ihre VERWIRKLICHUNG (docs/04 §4.7): sie gibt jede abgelegte Katalog-Datei an den Kopf der Dateiannahme (eine Nachricht des
-// Katalogs, darum bei den Akteuren — die Domäne bleibt rein). Verwirklicht wird sie durch den Dateiwächter, eine Quellart AUS DEM KATALOG DES FRAMEWORKS
-// (Core.Katalog): die Übersetzung der Akteur-Seite macht aus seiner Meldung (DateiGefunden) den Kopf-Command, den sie darf. Daneben verwirklicht sie der
-// WEBHOOK des Frameworks, eine ANNAHME (IAnnahme<Aufruf>: kein Lausche, jeder Host nimmt an): ein Lieferant meldet per Aufruf, wo er eine Katalog-Datei
-// abgelegt hat — der Körper ist ihr Pfad, die Kennung des Aufrufs ihr relativer Pfad.
+// SONDE — die Ablage (docs/04 §4.7): sie gibt jede abgelegte Katalog-Datei an den Kopf der Dateiannahme (eine Nachricht des Katalogs, darum bei den
+// Akteuren — die Domäne bleibt rein). Was hineingibt, sind Instanzen zweier Funktionen ohne Eingang AUS DEM KATALOG DES FRAMEWORKS (Core.Katalog) mit
+// dem Token der Ablage: der Dateiwächter (DateiGefunden) und der Webhook, eine ANNAHME (IAnnahme<Aufruf>: kein Auf, der Rechnerdienst nimmt an) — ein
+// Lieferant meldet per Aufruf, wo er eine Katalog-Datei abgelegt hat. Je Meldung macht eine Übersetzung daraus den Kopf-Command, den sie darf.
 
 namespace Warenkatalog.Import;
 
-#pragma warning disable CS9113
-
 public sealed record Ablage : IAkteur, IDarf<NimmKatalogdateiAn>;
-
-/// <summary>Was der Dateiwächter der Ablage findet, gibt sie an die Dateiannahme — Feld für Feld.</summary>
-public sealed class DateiGefunden_NimmKatalogdateiAn_1(DateiGefunden source) : ITranslate<DateiGefunden, NimmKatalogdateiAn>
-{
-    public NimmKatalogdateiAn Translate() => new(Pfad: source.Pfad, RelativerPfad: source.RelativerPfad);
-}
-
-/// <summary>Was ein Lieferant per Webhook meldet (der Körper = der Pfad der Datei, die Kennung = ihr relativer Pfad), gibt sie an die Dateiannahme.</summary>
-public sealed class Aufruf_NimmKatalogdateiAn_1(Aufruf source) : ITranslate<Aufruf, NimmKatalogdateiAn>
-{
-    public NimmKatalogdateiAn Translate() => new(Pfad: source.Inhalt, RelativerPfad: source.Kennung);
-}
-
-/// <summary>Der Ablagerechner: er verkörpert die Ablage — wo er steht und welche Ordner er beobachtet, sagt die Umgebung.</summary>
-public sealed record Ablagerechner : IClient, IVerkoerpert<Ablage>;
-
-/// <summary>Die App des Ablagerechners: zwei Quellen des Frameworks (ein Ordner, ein Webhook des Lieferanten) — keine eigene Software.</summary>
-public sealed record AblageApp(
-    [Uebersetzt<DateiGefunden_NimmKatalogdateiAn_1>] Dateiwaechter Eingangsordner,
-    [Uebersetzt<Aufruf_NimmKatalogdateiAn_1>] Webhook Lieferant) : IApp<Ablagerechner>;
 
 /// <summary>Die Oberfläche der Katalogpflege als App: alles, was die Katalogpflege tut, über die App selbst.</summary>
 public sealed record KatalogpflegeApp : IApp<KatalogpflegeOberflaeche>;

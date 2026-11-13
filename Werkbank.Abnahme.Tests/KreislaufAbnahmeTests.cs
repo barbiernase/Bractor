@@ -97,21 +97,20 @@ public class KreislaufAbnahmeTests
         Spalte("agg:ImagePair").Should().Be("aggregate");
         Spalte("akt:akteur:Klassifizierer|aus").Should().Be("ausgang");
         Spalte("akt:akteur:Klassifizierer|ein").Should().Be("eingang");
-        flKarten.Should().NotContain(k => (string?)k["spalte"] == "quellen", "ein Graph kennt keine Quelle — der Dateiwächter ist eine Quelle der Kamera-App");
-        Spalte("cl:client:Linienrechner").Should().Be("clients");
-        // Die App-Instanz linie1 (sim-main, Kamera-App auf localhost) gibt mit ihrer Quelle Kamera über die Übersetzung LiesBild an das KameraSystem — eine
-        //   Kante vom Rechner zum Akteur, eine zum Client, ohne Befund.
+        flKarten.Should().NotContain(k => (string?)k["spalte"] == "quellen", "eine Funktion ohne Eingang ist kein Knoten — sie läuft als Instanz");
+        // Die Instanz linie1 (sim-main, ein Dateiwächter auf localhost, Token des Kamerasystems) meldet DateiGefunden — eine Kante vom Rechner zur
+        //   Übersetzung, die daraus LiesBild macht, ohne Befund.
         var sim = flaeche["rechner"]!["sim-main"]!.AsObject();
         sim["karten"]!.AsArray().OfType<JsonObject>().Should().Contain(k => (string?)k["id"] == "re:localhost" && (string?)k["spalte"] == "rechner");
-        var linie1 = sim["apps"]!["linie1"]!.AsObject();
-        ((string?)linie1["app"]).Should().Be("KameraApp");
+        var linie1 = sim["funktionen"]!["linie1"]!.AsObject();
+        ((string?)linie1["funktion"]).Should().Be("Dateiwaechter");
+        ((string?)linie1["akteur"]).Should().Be("KameraSystem");
         linie1["befunde"]!.AsArray().Should().BeEmpty();
-        var kamera = linie1["quellen"]!.AsArray().OfType<JsonObject>().Single();
-        ((string?)kamera["quellart"]).Should().Be("Dateiwaechter");
-        kamera["befunde"]!.AsArray().Should().BeEmpty();
-        sim["kanten"]!.AsArray().OfType<JsonObject>().Should().Contain(k => (string?)k["eingang"] == "linie1/Kamera"
-            && (string?)k["nach"] == "akt:akteur:KameraSystem|aus" && (string?)k["typ"] == "LiesBild");
-        sim["kanten"]!.AsArray().OfType<JsonObject>().Should().Contain(k => (string?)k["app"] == "linie1" && (string?)k["nach"] == "cl:client:Linienrechner");
+        linie1["meldet"]!.AsArray().OfType<JsonObject>().Single()["typ"]!.GetValue<string>().Should().Be("DateiGefunden");
+        var ueKamera = (string)flKarten.Single(k => (string?)k["name"] == "DateiGefunden_LiesBild_1")["id"]!;
+        Spalte(ueKamera).Should().Be("uebersetzungen");
+        sim["kanten"]!.AsArray().OfType<JsonObject>().Should().Contain(k => (string?)k["eingang"] == "linie1" && (string?)k["nach"] == ueKamera
+            && (string?)k["typ"] == "DateiGefunden");
         FlaechenKanten(board).Should().Contain(["agg:ImagePair -ImagePairKomplett/kenntnis-> akt:akteur:Klassifizierer|ein"]);
         KompositionsKanten(board, "Bildaufbereitung").Should().Contain("Verkleinern -BildVerkleinert-> Kontrast");
 
@@ -147,16 +146,16 @@ public class KreislaufAbnahmeTests
             "Der Python-Worker hat die Arbeit des Klassifizierers nicht angenommen.");
 
         var t = new DateTimeOffset(2026, 10, 15, 8, 0, 0, Random.Shared.Next(0, 999), TimeSpan.Zero).AddMinutes(Random.Shared.Next(0, 100000));
-        // Die Datei landet im Verzeichnis der Quelle Kamera der App-Instanz linie1 (apps/linie1.json, ein Dateiwächter) — gemeldet vom echten Dateiwächter
-        //   im Host, nicht von der Werkbank.
-        var eingang = await w.HoleAsync("/api/werkbank/eingaenge/linie1/Kamera");
-        ((string?)eingang["pfad"]).Should().NotBeNullOrEmpty("die Quelle Kamera von linie1 hat einen Dateiwächter mit Pfad: " + eingang.ToJsonString());
+        // Die Datei landet im Verzeichnis der Dateiwächter-Instanz linie1 (funktionen/linie1.json) — gemeldet vom echten Dateiwächter im Rechnerdienst,
+        //   nicht von der Werkbank.
+        var eingang = await w.HoleAsync("/api/werkbank/eingaenge/linie1");
+        ((string?)eingang["pfad"]).Should().NotBeNullOrEmpty("die Instanz linie1 ist ein Dateiwächter mit Pfad: " + eingang.ToJsonString());
         foreach (var version in new[] { "DC0", "DC2" })
         {
-            var (_, abgelegt) = await w.SendeAsync($"/api/werkbank/eingaenge/linie1/Kamera/datei?name={t:yyyy_MM_dd_HH_mm_ss_fff}_{version}.tiff",
+            var (_, abgelegt) = await w.SendeAsync($"/api/werkbank/eingaenge/linie1/datei?name={t:yyyy_MM_dd_HH_mm_ss_fff}_{version}.tiff",
                 new ByteArrayContent(Werkbanklauf.Tiff(96, 64)));
             ((bool?)abgelegt["ok"]).Should().BeTrue(abgelegt.ToJsonString());
-            ((string?)abgelegt["eingang"]).Should().Be("linie1/Kamera");
+            ((string?)abgelegt["eingang"]).Should().Be("linie1");
         }
 
         // Der Vorgang des Paars beginnt mit ImagePairErstellt (der Dateiwächter schreibt nicht ins Log); er endet mit der Beurteilung des Workers.

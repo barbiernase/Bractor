@@ -311,11 +311,11 @@ public static class Sonde
                     + (e["herkunft"]?.GetValue<bool>() == true ? " herkunft" : "")
                     + (A(e, "faehigkeiten").Any() ? " liest " + string.Join(", ", A(e, "faehigkeiten").Select(p => $"{S(p, "typ")} {S(p, "name")}")) : "")
                     + " -> " + (e["strom"]?.GetValue<bool>() == true ? "strom " : "") + Ausgaben(e))));
-        // Quellarten (docs/04 §4.7): eine Klasse mit IQuellart — Konstruktor (Konfig, Zustand, Technik) und was Lausche meldet; nie ein Knoten.
+        // Funktionen ohne Eingang (docs/04 §4.7): Konstruktor (Konfig, Zustand, Technik) und was ihr Auf meldet; nie ein Knoten.
         foreach (var q in A(b, "quellarten").Where(Sonde))
             z.Add($"quellart {S(q, "namespace")}.{S(q, "name")}{Konstruktor(q)}" + (q["zustand"] is { } zu ? $" zustand={zu}" : "")
                   + (q["katalog"] is { } ka ? $" katalog={ka}" : "")
-                  + (q["annahme"]?.GetValue<bool>() == true ? $" | Annahme -> {Ausgaben(q, "meldet")}" : $" | Lausche -> strom {Ausgaben(q, "meldet")}"));
+                  + (q["annahme"]?.GetValue<bool>() == true ? $" | Annahme -> {Ausgaben(q, "meldet")}" : $" | Auf -> strom {Ausgaben(q, "meldet")}"));
         // Technik (docs/06 §6.5, ohne Marker: was der Konstruktor einer Funktion nimmt): Klasse oder Schnittstelle, Signatur (Methoden) und Umsetzungen.
         foreach (var f in A(b, "bausteinFunktionen").Where(Sonde).Where(Gerufen))
             z.Add($"technik {S(f, "namespace")}.{S(f, "name")} {(f["klasse"]?.GetValue<bool>() == true ? "klasse" + Konstruktor(f) : "schnittstelle")} | "
@@ -383,7 +383,7 @@ public static class Sonde
         // Übersetzungen (docs/04 §4.4): ihre Verdrahtung (Ziel=Feld der Quelle) und je Parameter von TAus seine Quelle und Regel — was die ↦-Karte
         //   zeigt; eine der Akteur-Seite (ihre Quelle ist eine Meldung) trägt „akteurseite“.
         foreach (var u in A(b, "uebersetzungen").Where(Sonde))
-            z.Add($"uebersetzung {S(u, "namespace")}.{S(u, "name")}{(u["akteurSeite"]?.GetValue<bool>() == true ? " akteurseite" : "")} | {S(u, "ein")} -> {S(u, "aus")}"
+            z.Add($"uebersetzung {S(u, "namespace")}.{S(u, "name")} | {S(u, "ein")} -> {S(u, "aus")}"
                   + (A(u, "felder").Any() ? $" [Feld {string.Join("+", A(u, "felder").Select(f => S(f, "ziel") + "=" + S(f, "quelle")))}]" : "") + " | "
                   + string.Join(", ", A(u, "ziele").Select(x => $"{S(x, "name")}={(S(x, "quelle") is { Length: > 0 } q ? q : "")}({(S(x, "regel") is { Length: > 0 } r ? r : "offen")})")));
         // Regel Z: Zustandsfelder der zustandslosen Übersetzer (Symbol-Fakt, im Build CQRS083 GR-ZUSTAND).

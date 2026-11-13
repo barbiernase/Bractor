@@ -10,12 +10,12 @@ using FluentAssertions;
 using Infrastructure.Funktionen;
 using Xunit;
 
-namespace Infrastructure.Pruefstand.Quellen;
+namespace Infrastructure.Pruefstand.Instanzen;
 
 /// <summary>
-/// Die Quellarten des Frameworks (docs/04 §4.7, <c>Core/Katalog</c>, <c>IQuellart</c>): sie lauschen und melden je Element eine Meldung — der Kern des
+/// Die Funktionen ohne Eingang des Frameworks (docs/04 §4.7, <c>Core/Katalog</c>): sie rechnen von selbst und melden je Element eine Meldung — der Kern des
 /// Dateiwächters (Kennung, Fertig-Erkennung, Gedächtnis im Zustand), der Dateiwächter gegen ein echtes Verzeichnis (sein Zustand trägt über einen
-/// Neustart), der Taktgeber und der Webhook (eine Annahme: er lauscht nicht). Store-frei: das Sichern des Zustands nach dem Hineingeben beweisen <c>QuellLaeuferTests</c> und die
+/// Neustart), der Taktgeber und der Webhook (eine Annahme: er rechnet nicht). Store-frei: das Hineingeben beweisen <c>RechnerdienstTests</c> und die
 /// Integrations-Tests.
 /// </summary>
 public class KatalogTests
@@ -93,13 +93,13 @@ public class KatalogTests
             var konfig = new Dateiwaechterkonfig(verz, ["*.tiff"], Intervall: TimeSpan.FromMilliseconds(100), Fenster: TimeSpan.FromMilliseconds(200));
             var waechter = new Dateiwaechter(konfig);
 
-            async Task<List<DateiGefunden>> Lausche(Dateiwaechter w, int erwartet, TimeSpan geduld)
+            async Task<List<DateiGefunden>> Rechne(Dateiwaechter w, int erwartet, TimeSpan geduld)
             {
                 using var stopp = new CancellationTokenSource(geduld);
                 var aus = new List<DateiGefunden>();
                 try
                 {
-                    await foreach (var d in w.Lausche(stopp.Token))
+                    await foreach (var d in w.Auf(stopp.Token))
                     {
                         aus.Add(d);
                         if (aus.Count == erwartet) break;
@@ -109,13 +109,13 @@ public class KatalogTests
                 return aus;
             }
 
-            var erst = await Lausche(waechter, 1, TimeSpan.FromSeconds(10));
+            var erst = await Rechne(waechter, 1, TimeSpan.FromSeconds(10));
             erst.Select(d => d.Name).Should().Equal("a.tiff");
             await File.WriteAllTextAsync(Path.Combine(verz, "c.tiff"), "c");
-            (await Lausche(waechter, 1, TimeSpan.FromSeconds(10))).Select(d => d.Name).Should().Equal(["c.tiff"], "derselbe Wächter merkt sich a.tiff — er meldet nur Neues");
-            (await Lausche(waechter, 1, TimeSpan.FromSeconds(1))).Should().BeEmpty();
+            (await Rechne(waechter, 1, TimeSpan.FromSeconds(10))).Select(d => d.Name).Should().Equal(["c.tiff"], "derselbe Wächter merkt sich a.tiff — er meldet nur Neues");
+            (await Rechne(waechter, 1, TimeSpan.FromSeconds(1))).Should().BeEmpty();
             // Ein Neustart (ein neuer Wächter) meldet alles erneut — mit derselben Kennung aus dem Inhalt: das Backend verwirft, was schon gewirkt hat.
-            var neu = await Lausche(new Dateiwaechter(konfig), 2, TimeSpan.FromSeconds(10));
+            var neu = await Rechne(new Dateiwaechter(konfig), 2, TimeSpan.FromSeconds(10));
             neu.Select(d => d.Name).Should().Equal("a.tiff", "c.tiff");
             ((IMeldung)neu[0]).Kennung.Should().Be(((IMeldung)erst[0]).Kennung, "die Kennung kommt aus dem Inhalt, nicht aus dem Lauf");
         }
@@ -136,23 +136,23 @@ public class KatalogTests
     public async Task Der_Taktgeber_meldet_ein_Intervall_einmal_und_nach_einem_Neustart_dasselbe_mit_derselben_Kennung()
     {
         using var stopp = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await using var e = new Taktgeber(new Taktkonfig(TimeSpan.FromHours(1))).Lausche(stopp.Token).GetAsyncEnumerator(stopp.Token);
+        await using var e = new Taktgeber(new Taktkonfig(TimeSpan.FromHours(1))).Auf(stopp.Token).GetAsyncEnumerator(stopp.Token);
         (await e.MoveNextAsync()).Should().BeTrue();
         var erster = e.Current;
         using var kurz = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
         var weiter = e.MoveNextAsync().AsTask();
         (await Task.WhenAny(weiter, Task.Delay(400))).Should().NotBe(weiter, "im selben Intervall meldet er nichts mehr");
-        await using var zweiter = new Taktgeber(new Taktkonfig(TimeSpan.FromHours(1))).Lausche(kurz.Token).GetAsyncEnumerator(kurz.Token);
+        await using var zweiter = new Taktgeber(new Taktkonfig(TimeSpan.FromHours(1))).Auf(kurz.Token).GetAsyncEnumerator(kurz.Token);
         (await zweiter.MoveNextAsync()).Should().BeTrue("ein Neustart meldet das laufende Intervall erneut");
         ((IMeldung)zweiter.Current).Kennung.Should().Be(((IMeldung)erster).Kennung, "mit derselben Kennung — das Backend verwirft es");
     }
 
     [Fact]
-    public void Der_Webhook_nimmt_an_statt_zu_lauschen_und_seine_Konfig_nennt_die_Werte_des_Annahmevertrags()
+    public void Der_Webhook_nimmt_an_statt_zu_rechnen_und_seine_Konfig_nennt_die_Werte_des_Annahmevertrags()
     {
-        // Eine Annahme: der Host nimmt ihre Aufrufe an (Annahmen, AnnahmeTests) — kein Postfach, kein Lausche.
+        // Eine Annahme: der Rechnerdienst nimmt ihre Aufrufe an (Annahmen, AnnahmeTests) — kein Postfach, kein Auf.
         typeof(IAnnahme<Aufruf>).IsAssignableFrom(typeof(Webhook)).Should().BeTrue();
-        typeof(IQuellart).IsAssignableFrom(typeof(Webhook)).Should().BeTrue("eine Annahme ist eine Quellart");
+        typeof(IFunktion).IsAssignableFrom(typeof(Webhook)).Should().BeTrue("eine Annahme ist eine Funktion ohne Eingang");
         new[] { nameof(Webhookkonfig.Pfad), nameof(Webhookkonfig.Schluessel) }.Should().Equal(Annahmevertrag.Pfad, Annahmevertrag.Schluessel);
         new Webhook(new Webhookkonfig("lieferant")).Konfig.Schluessel.Should().BeNull("ohne Schlüssel nimmt er jeden Aufruf an");
     }

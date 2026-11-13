@@ -43,20 +43,16 @@ public sealed class Umgebungen(string slnRoot)
     /// <summary>Die Umgebung aufgelöst, wie der Host sie mit <c>CQRS_BRANCH</c> = Branch sieht.</summary>
     public UmgebungKonfig Aufgeloest(string name) => MitKonfig(name, (u, _) => u);
 
-    /// <summary>Die Quellart, deren Eingänge Dateien aus einem Verzeichnis melden (Katalog des Frameworks, <c>Core/Katalog</c>).</summary>
-    public const string DateiQuellart = "Dateiwaechter";
+    /// <summary>Die Funktion ohne Eingang, deren Instanzen Dateien aus einem Verzeichnis melden (Katalog des Frameworks, <c>Core/Katalog</c>).</summary>
+    public const string Dateiwaechter = "Dateiwaechter";
 
     /// <summary>
-    /// Der beobachtete Pfad je Quelle einer App-Instanz mit einem Dateiwächter (<c>apps/&lt;instanz&gt;.json</c>, Quellen:&lt;quelle&gt;:Pfad; aufgelöst) —
-    /// Schlüssel ist <c>Instanz/Quelle</c>. Welche Quellart eine Quelle ist, sagt der Code der App (<paramref name="quellart"/>: App, Quelle → Quellart).
+    /// Der beobachtete Pfad je Instanz eines Dateiwächters (<c>funktionen/&lt;instanz&gt;.json</c>, Wert <c>Pfad</c>; aufgelöst) — Schlüssel ist der Name
+    /// der Instanz (wie in ihrer Wirker-Id <c>eingang:Instanz</c>).
     /// </summary>
-    public IReadOnlyDictionary<string, string> EingangsPfade(string name, Func<string, string, string?> quellart) => MitKonfig(name, (u, _) => u.Apps
-        .SelectMany(a => a.Value.Quellen.Where(q => quellart(a.Value.App, q.Key) == DateiQuellart && q.Value.Werte.TryGetValue("Pfad", out var p) && !string.IsNullOrWhiteSpace(p))
-            .Select(q => (Schluessel: EingangsSchluessel(a.Key, q.Key), Pfad: q.Value.Werte["Pfad"]!)))
-        .ToDictionary(x => x.Schluessel, x => x.Pfad, StringComparer.Ordinal));
-
-    /// <summary>Der Schlüssel einer Quelle einer App-Instanz: <c>Instanz/Quelle</c> (wie in ihrer Wirker-Id <c>eingang:Instanz/Quelle</c>).</summary>
-    public static string EingangsSchluessel(string instanz, string quelle) => instanz + "/" + quelle;
+    public IReadOnlyDictionary<string, string> EingangsPfade(string name) => MitKonfig(name, (u, _) => u.Funktionen
+        .Where(f => f.Value.Funktion == Dateiwaechter && f.Value.Werte.TryGetValue("Pfad", out var p) && !string.IsNullOrWhiteSpace(p))
+        .ToDictionary(f => f.Key, f => f.Value.Werte["Pfad"]!, StringComparer.Ordinal));
 
     /// <summary>
     /// <c>Identitaeten:Tokens</c>: Token → Akteur(e) — gelesen wie im Host (<c>AkteurOptionen</c>: Wert oder Liste, je Eintrag

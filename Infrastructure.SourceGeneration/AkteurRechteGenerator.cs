@@ -82,8 +82,7 @@ namespace Infrastructure.SourceGeneration
 
         /// <summary>
         /// <c>GeneratedAppVertraege</c>: je App (<c>IApp&lt;TClient&gt;</c>) ihr Vertrag an der Leitung — Handshake-Name, die Akteure ihres Clients, der
-        /// Hash ihres Vertrags (ohne die Nachrichten ihrer Quellen), gegen den der Handshake prüft, und ihre Quellen (Parameter, Quellart, Übersetzungen),
-        /// aus denen eine App-Instanz ihre Eingänge macht.
+        /// Hash ihres Vertrags, gegen den der Handshake prüft.
         /// </summary>
         private static string AppTabelle(Compilation c, List<INamedTypeSymbol> apps, SymbolDisplayFormat fq)
         {
@@ -104,10 +103,7 @@ namespace Infrastructure.SourceGeneration
             {
                 var v = Clientvertragslesart.LiesApp(app, c);
                 sb.AppendLine($"        [\"{v.Name}\"] = new ClientVertrag(\"{v.Name}\", typeof({app.ToDisplayString(fq)}), \"{v.Hash}\",");
-                var quellen = string.Join(", ", v.Quellen.Select(q => $"new AppQuelle(\"{q.Name}\", \"{q.Quellart.Name}\", new string[] {{ "
-                    + string.Join(", ", q.Uebersetzungen.Select(u => $"\"{u.Uebersetzung.Name}\"")) + " })"));
-                sb.AppendLine($"            Verkoerpert: new[] {{ {string.Join(", ", v.Akteure.Select(a => $"\"{a.Name}\""))} }}) {{ Client = \"{v.Client!.Name}\", "
-                    + $"Quellen = new AppQuelle[] {{ {quellen} }} }},");
+                sb.AppendLine($"            Verkoerpert: new[] {{ {string.Join(", ", v.Akteure.Select(a => $"\"{a.Name}\""))} }}) {{ Client = \"{v.Client!.Name}\" }},");
             }
             sb.AppendLine("    };");
             sb.AppendLine("}");

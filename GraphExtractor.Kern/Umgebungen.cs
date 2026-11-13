@@ -22,10 +22,11 @@ public static class Umgebungen
             {
                 if (JsonNode.Parse(File.ReadAllText(datei), documentOptions: new() { CommentHandling = System.Text.Json.JsonCommentHandling.Skip }) is JsonObject o)
                 {
-                    // Die Instanzen der Graphen (graphen/<instanz>.json) unter „Graphen“, die der Apps (apps/<instanz>.json) unter „Apps“ — dieselben
-                    //   Schlüssel, unter die der Lader des Hosts sie hängt.
+                    // Die Instanzen der Graphen (graphen/<instanz>.json) unter „Graphen“, die der Apps (apps/<instanz>.json) unter „Apps“, die der
+                    //   Funktionen ohne Eingang (funktionen/<instanz>.json) unter „Funktionen“ — dieselben Schlüssel, unter die der Lader des Hosts sie hängt.
                     o[Abstractions.UmgebungsAbschnitte.Graphen] = Ordner(Path.Combine(Path.GetDirectoryName(datei)!, Abstractions.Projektstruktur.GraphenOrdner));
                     o[Abstractions.UmgebungsAbschnitte.Apps] = Ordner(Path.Combine(Path.GetDirectoryName(datei)!, Abstractions.Projektstruktur.AppsOrdner));
+                    o[Abstractions.UmgebungsAbschnitte.Funktionen] = Ordner(Path.Combine(Path.GetDirectoryName(datei)!, Abstractions.Projektstruktur.FunktionenOrdner));
                     aus[name] = o;
                 }
             }

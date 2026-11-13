@@ -35,10 +35,9 @@ public static class Strukturort
             Akteure = m.Akteure.Select(a => a.Datei != null ? a : a with { Namespace = Ns(a.Namespace, P.Rolle.Akteure) }).ToList(),
             Clients = m.Clients.Select(c => c.Datei != null ? c : c with { Namespace = Ns(c.Namespace, P.Rolle.Akteure) }).ToList(),
             Apps = m.Apps.Select(a => a.Datei != null ? a : a with { Namespace = Ns(a.Namespace, P.Rolle.Akteure) }).ToList(),
-            // Eine neue Übersetzung im Bereich einer Domäne: bei den Übersetzungen der Anwendung im selben Bereich (die Domäne bleibt rein); eine der
-            //   Akteur-Seite (ihre Quelle ist eine Meldung, eine Verwirklichung) bei den Akteuren, flach wie Akteure und Clients.
+            // Eine neue Übersetzung im Bereich einer Domäne: bei den Übersetzungen der Anwendung im selben Bereich (die Domäne bleibt rein) — auch eine,
+            //   deren Quelle eine Meldung ist (docs/04 §4.7).
             Uebersetzungen = m.Uebersetzungen.Select(u => u.Datei != null ? u
-                : AkteurSeite(m, u) ? u with { Namespace = Ns(u.Namespace, P.Rolle.Akteure), AkteurSeite = true }
                 : u with { Namespace = Ns(u.Namespace, P.Rolle.Uebersetzungen) }).ToList(),
             Lesen = lesen == null ? null : lesen with
             {
@@ -51,16 +50,6 @@ public static class Strukturort
                 Reader = lesen.Reader.Select(r => r.Datei != null ? r : r with { Namespace = Ns(r.Namespace, P.Rolle.Leseseite) }).ToList(),
             },
         };
-    }
-
-    /// <summary>
-    /// Ist die Übersetzung eine der AKTEUR-SEITE (Primitive Verwirklichung)? Ihre Quelle ist eine Meldung: ein Record der Art <c>meldung</c> oder was eine
-    /// Quellart meldet (die Meldungen des Frameworks stehen nicht als Record im Modell).
-    /// </summary>
-    public static bool AkteurSeite(EditorModell m, Uebersetzung u)
-    {
-        var ein = Nachrichtenfluss.Basisname(u.Ein);
-        return u.AkteurSeite || m.Records.Any(r => r.Kind == RecordArt.Meldung && r.Name == ein) || m.Quellarten.Any(q => q.Meldet.Contains(ein));
     }
 
     /// <summary>

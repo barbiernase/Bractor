@@ -20,18 +20,18 @@ public static class GraphInstanzExtensions
     }
 
     /// <summary>
-    /// Prüft die App-Instanzen der Umgebung (<c>umgebungen/&lt;name&gt;/apps/*.json</c>) gegen Apps, Quellarten, Akteure, Tokens und die Übersetzungen der
-    /// Akteur-Seite (<see cref="Infrastructure.Quellen.Eingaenge.Aus"/>) — ein Boot-Fehler, wenn eine nicht stimmt. Laufen tun ihre Quellen im
-    /// Rechnerdienst ihres Rechners (Host.Rechner), nicht hier.
+    /// Prüft die Instanzen der Funktionen ohne Eingang (<c>umgebungen/&lt;name&gt;/funktionen/*.json</c>) gegen die Funktionen, die Übersetzungen ihrer
+    /// Meldungen, Akteure und Tokens (<see cref="FunktionsInstanzen.Aus"/>) — ein Boot-Fehler, wenn eine nicht stimmt. Laufen tun sie im Rechnerdienst
+    /// ihres Rechners (Host.Rechner), nicht hier.
     /// </summary>
     /// <param name="tokens">Token → Akteure (Abschnitt <c>Identitaeten:Tokens</c>); null = ohne Tor.</param>
-    public static Infrastructure.Quellen.Eingaenge PruefeApps(this IServiceCollection services, UmgebungKonfig u,
+    public static FunktionsInstanzen PruefeFunktionsInstanzen(this IServiceCollection services, UmgebungKonfig u,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? tokens = null)
     {
-        var eingaenge = Infrastructure.Quellen.Eingaenge.Aus(u.Apps, Anwendung.Akteure.AppVertraege, Anwendung.Funktionen.Bausteine,
-            new Uebersetzungen(Anwendung.Funktionen.Uebersetzungen), Anwendung.Akteure.Rechte, tokens);
-        if (eingaenge.Alle.Count > 0)
-            Console.WriteLine($"[CQRS] Quellen (im Rechnerdienst ihres Rechners): {string.Join(", ", eingaenge.Alle.Select(e => e.Ort + " auf " + e.Rechner + " (" + e.Art.Name + " für " + e.Akteur + ")"))}");
-        return eingaenge;
+        var instanzen = FunktionsInstanzen.Aus(u.Funktionen, Anwendung.Funktionen.Bausteine, new Uebersetzungen(Anwendung.Funktionen.Uebersetzungen),
+            Anwendung.Akteure.Rechte, tokens);
+        if (instanzen.Alle.Count > 0)
+            Console.WriteLine($"[CQRS] Funktions-Instanzen (im Rechnerdienst ihres Rechners): {string.Join(", ", instanzen.Alle.Select(e => e.Ort + " auf " + e.Rechner + " (" + e.Art.Name + " für " + e.Akteur + ")"))}");
+        return instanzen;
     }
 }

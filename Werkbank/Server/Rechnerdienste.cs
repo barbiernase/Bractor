@@ -7,7 +7,7 @@ namespace Werkbank.Server;
 /// <summary>
 /// Die RECHNERDIENSTE der Werkbank (docs/10 E18, W6): ⟳ startet nach dem Host je Rechner des Pools, der auf dieser Maschine liegt (Adresse
 /// <c>localhost</c> bzw. <c>127.0.0.1</c>) und App-Instanzen trägt, einen Rechnerdienst (<c>Host.Rechner --umgebung &lt;u&gt; --rechner &lt;r&gt;</c>) — er
-/// lässt die Quellen dieser Instanzen laufen und gibt über die Leitung hinein. Ohne Quellen auf dem Rechner endet er gleich von selbst. Die Werkbank
+/// lässt die Instanzen der Funktionen ohne Eingang laufen und gibt über die Leitung hinein. Ohne Instanzen auf dem Rechner endet er gleich von selbst. Die Werkbank
 /// sammelt nur seine Ausgabe (Reiter „▶ Apps“).
 /// </summary>
 public sealed class Rechnerdienste(string slnRoot)
@@ -20,9 +20,9 @@ public sealed class Rechnerdienste(string slnRoot)
     /// <summary>Der Schlüssel eines Rechnerdiensts in der Liste der Apps (neben den App-Instanzen).</summary>
     public static string Schluessel(string rechner) => "rechnerdienst:" + rechner;
 
-    /// <summary>Die Rechner dieser Maschine, die App-Instanzen tragen — je einer ein Rechnerdienst.</summary>
+    /// <summary>Die Rechner dieser Maschine, die Instanzen von Funktionen ohne Eingang tragen — je einer ein Rechnerdienst.</summary>
     public static IEnumerable<string> Lokale(UmgebungKonfig u) =>
-        u.Apps.Values.Select(a => a.Rechner).Distinct(StringComparer.Ordinal).Where(r => Worker.Lokal(u, r)).Order(StringComparer.Ordinal);
+        u.Funktionen.Values.Select(f => f.Rechner).Distinct(StringComparer.Ordinal).Where(r => Worker.Lokal(u, r)).Order(StringComparer.Ordinal);
 
     /// <summary>Je Rechnerdienst: Rechner, ob er läuft, sein Ende und die letzte Zeile.</summary>
     public IReadOnlyList<object> Liste() => _laeufe.OrderBy(l => l.Key, StringComparer.Ordinal).Select(l => (object)new
@@ -44,7 +44,7 @@ public sealed class Rechnerdienste(string slnRoot)
         var rechner = Lokale(u).ToList();
         if (rechner.Count == 0) return [];
         var dll = await ZielAsync(ct);
-        if (dll is null || !File.Exists(dll)) return [$"{Projektstruktur.RechnerHost} ist nicht gebaut — keine Quellen"];
+        if (dll is null || !File.Exists(dll)) return [$"{Projektstruktur.RechnerHost} ist nicht gebaut — keine Funktions-Instanzen"];
         var aus = new List<string>();
         foreach (var r in rechner)
         {

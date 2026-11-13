@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using Abstractions;
 using Client.Infrastructure.Connection;
 
-namespace Infrastructure.Pruefstand.Quellen;
+namespace Infrastructure.Pruefstand.Instanzen;
 
 /// <summary>
 /// Die Leitung eines Rechnerdiensts im Speicher (docs/10 E18): was abgegeben wurde (Command, Id, Ursache, ob an ein Aggregat) und die Quittung
