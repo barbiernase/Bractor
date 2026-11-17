@@ -3,8 +3,9 @@ using Sondenkatalog.Katalog;
 
 // SONDE — das Sensornetz (docs/04 §4.7): es gibt Messwerte an den Kopf der Messkette (eine Nachricht des Katalogs, darum bei den Akteuren — die Domäne
 // bleibt rein). Was hineingibt, ist die Instanz der Sensorabfrage, einer Funktion ohne Eingang des Katalogs, mit dem Token des Sensornetzes: die
-// Übersetzung Rohwert ↦ NimmMesswert macht aus ihrer Meldung den Kopf-Command, den es darf.
+// Übersetzung Rohwert ↦ NimmMesswert macht aus ihrem Rohwert den Kopf-Command, Sensorausfall ↦ OeffneStoerung aus ihrem Ausfall den Command an den
+// Störungsfall — beides darf es.
 
 namespace Anlagen.Messung;
 
-public sealed record Sensornetz : IAkteur, IDarf<NimmMesswert>;
+public sealed record Sensornetz : IAkteur, IDarf<NimmMesswert>, IDarf<OeffneStoerung>;

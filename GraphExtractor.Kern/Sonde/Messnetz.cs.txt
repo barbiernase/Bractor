@@ -3,8 +3,8 @@ using Abstractions;
 // SONDE — fremdes Szenario 2 (docs/12 §12.6): SENSOR-STROM MIT ALARM — die Domäne.
 //
 // Viele Messwerte, wenige Fakten: ein Sensor zählt Überschreitungen seines Grenzwerts hintereinander (Zähl-Aggregat) und löst nach N den
-// Alarm aus; ein Messwert im Rahmen ändert nichts. Die Domäne ist rein: die Messkette (ein Graph im Graphen; an ihren Kopf gibt das Sensornetz, das
-// eine EIGENE QUELLART des Katalogs verwirklicht — Akteure.Messnetz.cs.txt),
+// Alarm aus; ein Messwert im Rahmen ändert nichts. Die Domäne ist rein: die Messkette (ein Graph im Graphen; an ihren Kopf gibt das Sensornetz über die
+// Instanz einer EIGENEN FUNKTION OHNE EINGANG des Katalogs — Akteure.Messnetz.cs.txt),
 // die Störungsöffnung und die Alarmierung sind Graphen des fremden Katalogs (Katalog.*.cs.txt, Teil Messung); die Übersetzungen (Uebersetzungen.Messnetz.cs.txt)
 // machen aus ihren Ergebnissen Commands an Sensor und Störungsfall und aus den Nachrichten der Schichtleitung ihre Köpfe. Ein Decide gibt nur Fakten
 // aus (Schritt 6): auf den Alarm öffnet die Schichtleitung die Störung desselben Sensors, auf die geöffnete Störung alarmiert sie die Bereitschaft.

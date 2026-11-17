@@ -12,7 +12,7 @@ namespace Werkbank.Abnahme.Tests;
 /// <item>als Akteur über den JSON-Eingang ein Command, die Projektion antwortet auf die Query; Vorgang und Spur über die Spur-API;</item>
 /// <item>die Fläche in sieben Spalten und die Komposition stehen in der Sicht; Gesten der Fläche (ein Akteur darf) und der Komposition (eine
 ///   Kante verlierbar) landen im Code, in der Sicht und bauen — ↶ stellt beide Dateien byte-gleich wieder her;</item>
-/// <item>„▶ Worker“: ein Python-Client verkörpert den Klassifizierer; ein Bildpaar im Verzeichnis eines Eingangs des Linienrechners läuft durch die
+/// <item>„▶ Worker“: ein Python-Client verkörpert den Klassifizierer; ein Bildpaar im Verzeichnis der Dateiwächter-Instanz linie1 läuft durch die
 ///   Bildaufbereitung bis zu seiner Beurteilung; die Spur nennt die Übersetzung, die NimmBildAuf gab, und der Graph steht als Karte im Board;</item>
 /// <item>Formular und Tokens aus Board bzw. Umgebung; Umgebungs-Werte und 🤖-Übernahmen sind Gesten mit ↶ (docs/13 W11-1, WB-1);</item>
 /// <item>Geste (Feld mit Standardwert an einem Event) → ⟳ grün (verträglich, der Host siegelt das neue Proto) → ↶ (Code byte-gleich) →

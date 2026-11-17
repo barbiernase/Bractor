@@ -127,8 +127,8 @@ Write-Host " OK" -ForegroundColor Green
 Write-Host ""
 Write-Host "[3] Starte Host.Grpc..." -ForegroundColor Yellow
 
-# Der Pfad des Dateiwächters: Eingang linie1 des Linienrechners (Clients:Linienrechner:Eingaenge:linie1:Pfad)
-$env:Clients__Linienrechner__Eingaenge__linie1__Pfad = $WatchPath
+# Der Pfad der Dateiwächter-Instanz linie1 (umgebungen/<name>/funktionen/linie1.json, Funktionen:linie1:Pfad); sie läuft im Rechnerdienst
+$env:Funktionen__linie1__Pfad = $WatchPath
 $grpcProcess = Start-Process -FilePath ".\grpc\Host.Grpc.exe" `
     -ArgumentList "--umgebung", "linux" `
     -WorkingDirectory ".\grpc" `

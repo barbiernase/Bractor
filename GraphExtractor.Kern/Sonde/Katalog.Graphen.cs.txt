@@ -14,7 +14,7 @@ public sealed record Schadensbewertung(
 
 // ── Import ──
 
-// Der Eingang am Kopf (eine Quelle ist kein Knoten: was der Dateiwächter der Ablage meldet, übersetzt ihre Akteur-Seite in den Kopf-Command);
+// Der Eingang am Kopf (eine Funktion ohne Eingang ist kein Knoten: was die Instanz des Dateiwächters meldet, macht eine Übersetzung zum Kopf-Command);
 // was zurückkommt, nimmt der Zeilenimport am Kopf.
 public sealed record Dateiannahme([Kopf] Katalogeingang Annahme) : IGraph;
 
@@ -29,7 +29,7 @@ public sealed record Adresspruefung([Kopf] Registrierung Reservierung) : IGraph;
 // ── Messung ──
 
 // GRAPH IM GRAPHEN: die Aufbereitung ist eine Schachtel (Signatur Messwert → Geprueft), die Messkette setzt die Annahme davor — an deren Kopf gibt
-// das Sensornetz (eine Quelle ist kein Knoten: was die Sensorabfrage meldet, übersetzt seine Akteur-Seite in den Kopf-Command).
+// das Sensornetz (eine Funktion ohne Eingang ist kein Knoten: was die Sensorabfrage meldet, macht eine Übersetzung zum Kopf-Command).
 public sealed record Messwertaufbereitung([Kopf] Plausibilisierung Plausi, [Von(nameof(Plausi))] Messwertpruefung Pruefung) : IGraph;
 public sealed record Messkette([Kopf] Messwertannahme Annahme, [Von(nameof(Annahme))] Messwertaufbereitung Aufbereitung) : IGraph;
 

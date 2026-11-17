@@ -40,7 +40,7 @@ public class AblaufE2ETests
     private const string Dateiwaechter = "Dateiwaechter";
 
     /// <summary>Der Rechner der Dateiwächter-Instanzen (ihr Rechnerdienst läuft hier in-process).</summary>
-    private const string Linienrechnername = "linien";
+    private const string Linienrechner = "linien";
 
     /// <summary>
     /// Die Host-Verdrahtung wie Host.Grpc: Framework (samt Graphen und Uhr), Projektionen, je Graph eine Instanz und die Technik mit den Werten ihrer
@@ -78,9 +78,9 @@ public class AblaufE2ETests
     {
         public required WebApplication Host { get; init; }
         public required int Port { get; init; }
-        public Client.Infrastructure.Instanzen.Instanzenlauf? Quellen { get; private set; }
+        public Client.Infrastructure.Instanzen.Instanzenlauf? Instanzen { get; private set; }
         private CancellationTokenSource? _ende;
-        private Task? _quellen;
+        private Task? _lauf;
         private ServiceProvider? _dienste;
 
         public static async Task<Lauf> StarteAsync(string ausgabe, string cluster, params (string Name, string Pfad)[] linien)
@@ -95,34 +95,34 @@ public class AblaufE2ETests
             app.MapCqrsGrpcService();
             await app.StartAsync();
             var lauf = new Lauf { Host = app, Port = port };
-            if (linien.Length > 0) lauf.StarteQuellen(linien);
+            if (linien.Length > 0) lauf.StarteInstanzen(linien);
             return lauf;
         }
 
         /// <summary>Startet den Lauf der Instanzen (neu: ein Neustart des Rechnerdiensts — die Dateiwächter beginnen ohne Gedächtnis).</summary>
-        public void StarteQuellen(params (string Name, string Pfad)[] linien)
+        public void StarteInstanzen(params (string Name, string Pfad)[] linien)
         {
             var eingaenge = Eingaenge(linien);
             _dienste = new ServiceCollection().AddLogging().BindeTechnik(GraphInstanzen.Keine, eingaenge).BuildServiceProvider();
             var a = Infrastructure.Komposition.Anwendung.Aktuell;
             _ende = new CancellationTokenSource();
-            Quellen = new Client.Infrastructure.Instanzen.Instanzenlauf(eingaenge, _dienste, a.Nutzlast!, antwortfrist: TimeSpan.FromSeconds(2));
-            _quellen = Quellen.LaufeAsync($"http://127.0.0.1:{Port}", _ende.Token);
+            Instanzen = new Client.Infrastructure.Instanzen.Instanzenlauf(eingaenge, _dienste, a.Nutzlast!, antwortfrist: TimeSpan.FromSeconds(2));
+            _lauf = Instanzen.LaufeAsync($"http://127.0.0.1:{Port}", _ende.Token);
         }
 
         /// <summary>Hält den Lauf der Instanzen an (der Rechnerdienst fällt aus).</summary>
-        public async Task StoppeQuellenAsync()
+        public async Task StoppeInstanzenAsync()
         {
             if (_ende is null) return;
             await _ende.CancelAsync();
-            try { if (_quellen is not null) await _quellen; } catch { /* beendet */ }
+            try { if (_lauf is not null) await _lauf; } catch { /* beendet */ }
             if (_dienste is not null) await _dienste.DisposeAsync();
             _ende = null;
         }
 
         public async ValueTask DisposeAsync()
         {
-            await StoppeQuellenAsync();
+            await StoppeInstanzenAsync();
             await Host.StopAsync();
             await Host.DisposeAsync();
         }
@@ -130,7 +130,7 @@ public class AblaufE2ETests
 
     /// <summary>
     /// Die Dateiwächter-Instanzen, geprüft wie im Rechnerdienst (<see cref="FunktionsInstanzen.Aus"/>): je Verzeichnis eine Instanz auf dem Rechner
-    /// <see cref="Linienrechnername"/>; ohne Tor gibt das Kamerasystem hinein (es darf, was die Übersetzung macht).
+    /// <see cref="Linienrechner"/>; ohne Tor gibt das Kamerasystem hinein (es darf, was die Übersetzung macht).
     /// </summary>
     private static FunktionsInstanzen Eingaenge(params (string Name, string Pfad)[] linien)
     {
@@ -143,7 +143,7 @@ public class AblaufE2ETests
     /// <summary>Eine Dateiwächter-Instanz auf <paramref name="pfad"/> (*.tiff, schnell: Scan alle 200 ms, fertig nach 300 ms Ruhe).</summary>
     private static FunktionsInstanzKonfig Kamera(string pfad) => new()
     {
-        Funktion = Dateiwaechter, Rechner = Linienrechnername,
+        Funktion = Dateiwaechter, Rechner = Linienrechner,
         Werte = { ["Pfad"] = pfad, ["Muster:0"] = "*.tiff", ["Intervall"] = "00:00:00.200", ["Fenster"] = "00:00:00.300" },
     };
 
@@ -395,9 +395,9 @@ public class AblaufE2ETests
                 "Die Datei führte nicht bis BildVerfuegbar — Dateiwächter → Leitung → Bildaufbereitung lief nicht durch.");
 
             // Der Rechnerdienst fällt aus und kommt wieder: der neue Wächter meldet die Datei erneut.
-            await lauf.StoppeQuellenAsync();
-            lauf.StarteQuellen((linie, eingangsOrdner));
-            await Warte(() => Task.FromResult(lauf.Quellen!.Laeufer.TryGetValue(linie, out var l) && l.Hineingegeben >= 1),
+            await lauf.StoppeInstanzenAsync();
+            lauf.StarteInstanzen((linie, eingangsOrdner));
+            await Warte(() => Task.FromResult(lauf.Instanzen!.Laeufer.TryGetValue(linie, out var l) && l.Hineingegeben >= 1),
                 TimeSpan.FromSeconds(30), "Nach dem Neustart hat der Wächter die Datei nicht erneut gemeldet.");
             await Task.Delay(TimeSpan.FromSeconds(5));   // was eine zweite Kette noch täte
             var stream = await es.ReadStreamAsync(paar, 0, default);
@@ -416,7 +416,7 @@ public class AblaufE2ETests
     /// dieselbe Bildaufbereitung — der Graph läuft je Umgebung einmal —, beide führen bis zum Paar; jede hat ihre eigene Verbindung und ihren Läufer.
     /// </summary>
     [Fact]
-    public async Task Zwei_Instanzen_einer_App_auf_zwei_Verzeichnissen()
+    public async Task Zwei_Instanzen_des_Dateiwaechters_auf_zwei_Verzeichnissen()
     {
         var verzeichnis = Path.Combine(Path.GetTempPath(), "zwei-linien-" + Guid.NewGuid().ToString("N"));
         var linie1 = Path.Combine(verzeichnis, "linie1");
@@ -435,8 +435,8 @@ public class AblaufE2ETests
             var es = lauf.Host.Services.GetRequiredService<IEventStoreRepository>();
             await Warte(async () => (await es.ReadStreamAsync(paar, 0, default)).Any(e => e.Payload is ImagePairKomplett), TimeSpan.FromSeconds(60),
                 "Das Paar wurde nicht komplett — je Linie ein Wächter, je Datei ein Lauf.");
-            lauf.Quellen!.Laeufer.Keys.Should().BeEquivalentTo([n1, n2], "je Verzeichnis eine Instanz derselben Funktion");
-            lauf.Quellen.Laeufer.Values.Should().OnlyContain(l => l.Hineingegeben == 1, "jede Instanz gab ihre Datei hinein");
+            lauf.Instanzen!.Laeufer.Keys.Should().BeEquivalentTo([n1, n2], "je Verzeichnis eine Instanz derselben Funktion");
+            lauf.Instanzen!.Laeufer.Values.Should().OnlyContain(l => l.Hineingegeben == 1, "jede Instanz gab ihre Datei hinein");
         }
         finally
         {

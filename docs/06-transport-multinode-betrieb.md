@@ -10,7 +10,7 @@ Abschnittsnummern sind stabil, weil Code-Kommentare und `CLAUDE.md` auf dieses K
 |---|---|
 | **Host.Grpc** | der einzige Cluster-tragende Prozess: Marten + ActorSystem (Einzelknoten oder Consul) + gRPC + Einblick-Port |
 | **Host.Blazor** | Beispiel-GUI der Beispieldomäne, die App `ArbeitsplatzApp` (setzt den Client `Arbeitsplatz` um; kein ActorSystem, kein Cluster); Rechner, Port, Token und Dateien aus ihrer App-Instanz (`apps/<instanz>.json`, `--app <instanz>`; Kapitel [08](08-frontend-blazor-client.md)) |
-| **Host.Rechner** | der **Rechnerdienst** (docs/10 E18): je Rechner ein Prozess (`--umgebung <u> --rechner <r>`), der die Quellen der App-Instanzen dieses Rechners trägt (Läufer, Annahme auf dem Port der Instanz) und über die Leitung hineingibt wie eine App, mit dem Token der Instanz. Kein Cluster, kein Marten; ohne Quellen auf dem Rechner endet er gleich ([04](04-konsum-und-prozess-maschine.md) §4.7) |
+| **Host.Rechner** | der **Rechnerdienst** (docs/10 E18): je Rechner ein Prozess (`--umgebung <u> --rechner <r>`), der die Instanzen der Funktionen ohne Eingang dieses Rechners laufen lässt (Läufer, Annahme auf dem Port der Instanz) und über die Leitung hineingibt wie eine App, mit dem Token der Instanz. Kein Cluster, kein Marten; ohne Instanzen auf dem Rechner endet er gleich ([04](04-konsum-und-prozess-maschine.md) §4.7) |
 | **Werkbank** | Entwurfs-Oberfläche (`dotnet run --project Werkbank`); startet den Host als eigenen Prozess (`HostProzess`), **nur in einer Sim-Umgebung** — bei Prod endet ⟳ nach dem Lesen (CLAUDE.md W6) |
 | **Worker-Clients** | ein Client, der auf Fakten reagiert (Python: `KlassifikationsWorker`, `TrainingsWorker`; .NET: `ReaktionsWorker`); meldet sich wie jeder Client am gRPC-Port an (Token, das einen seiner Akteure nennt), liest das Log ab seiner gesicherten Position und gibt die Commands seines `IDarf` hinein (docs/konzept-akteure.md §5). Gestartet über „▶ Apps“ der Werkbank (`Werkbank/Server/Worker.cs`, aus `Start` seiner App-Instanz: Skript oder .NET-`Projekt`, nur auf einem Rechner dieser Maschine) oder als eigener Prozess (Kapitel [09](09-python-sdk.md)) |
 
@@ -26,8 +26,8 @@ Abschnittsnummern sind stabil, weil Code-Kommentare und `CLAUDE.md` auf dieses K
   `cqrs_sim_${branch}`.
 - **`AddCqrs`** (`Infrastructure/Umgebung/CqrsUmgebungExtensions.cs`) bindet der Reihe nach: Kestrel (gRPC-Port HTTP/2; Einblick-Port
   HTTP/1.1+2, 0 = aus), Umgebungs-Siegel, `AddCqrsFramework` (Werte aus der Umgebung), `IDbClock` mit Versatz, Projektions-Stand,
-  Pull-Pfade, Monitoring, Fristen, Akteure (`Identitaeten`), die Instanzen der Graphen (`BindeGraphen`), die Prüfung der App-Instanzen
-  (`PruefeApps`, mit den Tokens aus `Identitaeten`; laufen tun ihre Quellen im Rechnerdienst), Technik und Konfig-Werte je Knoten (`BindeTechnik`),
+  Pull-Pfade, Monitoring, Fristen, Akteure (`Identitaeten`), die Instanzen der Graphen (`BindeGraphen`), die Prüfung der Instanzen der
+  Funktionen ohne Eingang (`PruefeFunktionsInstanzen`, mit den Tokens aus `Identitaeten`; laufen tun sie im Rechnerdienst), Technik und Konfig-Werte je Knoten (`BindeTechnik`),
   Einblick.
 - **`LaufeAsync`** mappt gRPC (`CqrsClientService`, bidirektionaler Stream `Connect`), Monitoring, Einblick und den JSON-Eingang (§6.6). Mit Rolle `Migrator` legt es nur das Schema an und endet (§6.3).
 - **Umgebungs-Siegel** (`<schema>.umgebung`): ein Host startet nur gegen eine DB mit passendem Namen, passender Art und passendem Cluster-Namen;
@@ -37,8 +37,8 @@ Abschnittsnummern sind stabil, weil Code-Kommentare und `CLAUDE.md` auf dieses K
   von Proto.Cluster, kein Consul), mehrere = Consul (`ConsulProvider` als Discovery, kein statischer Seed). In beiden Fällen
   `PartitionIdentityLookup`. Jeder Host läuft als ein **Rechner** des Pools (`--rechner <name>` bzw. `CQRS_RECHNER`, sonst `localhost`; in
   `deploy-multinode` je Node `CQRS_RECHNER`), der zum Backend gehören muss (Boot-Fehler sonst, `PruefeRechner`); seine Adresse aus dem Pool ist der
-  `AdvertisedHost`. Eine Instanz, die einen Rechner nennt, läuft nur dort (der Dateiwächter des Linienrechners und die Bildaufbereitung auf
-  `grpc1`); Instanzen mit Zustand und Eingänge aus Quellen nennen ihn im Cluster immer. Die Kinds werden beim
+  `AdvertisedHost`. Eine Instanz, die einen Rechner nennt, läuft nur dort (die Dateiwächter-Instanz `linie1` und die Bildaufbereitung auf
+  `grpc1`); Instanzen mit Zustand und Instanzen von Funktionen ohne Eingang nennen ihn im Cluster immer. Die Kinds werden beim
   Start aggregiert: Aggregate und alle `IClusterKindContributor` (Batch-Leser, Uhr, Zusteller); dazu
   spawnt jeder Knoten seinen Verteiler (lokaler Actor mit festem Namen `verteiler`, `VerteilerStart`) und die Wurzel seiner Funktionen (`funktionen`,
   `FunktionenStart`: je Instanz ein Graph-Actor, Orte im Gossip-Zustand). Cluster-Start mit hartem 30-s-Timeout (`ClusterStartupService`), danach die **Start-Sperre** (`Bereitschaft`): 32 Proben-Identitäten, die über
@@ -108,8 +108,8 @@ ihren Service-Namen als Adresse, alle drei bilden das Backend, also Consul); je 
 Topologie: ein Docker-Netz, Service-Namen als DNS.
 
 - **Infra**: `consul` (`agent -dev`), `postgres:16-alpine` — mit Healthchecks (kein Redis).
-- **Nodes**: `grpc1/2/3` (identisches Image) und ein `migrate`-Init-Node; daneben `rechnerdienst-grpc1` (Image aus `Host.Rechner`), der die Quellen der
-  App-Instanzen auf `grpc1` trägt und sich über `grpc1:5001` verbindet.
+- **Nodes**: `grpc1/2/3` (identisches Image) und ein `migrate`-Init-Node; daneben `rechnerdienst-grpc1` (Image aus `Host.Rechner`), der die Instanzen der
+  Funktionen ohne Eingang auf `grpc1` laufen lässt und sich über `grpc1:5001` verbindet.
 - **Cold-Start über einen dedizierten Migrator**: `migrate` (`Cluster__Rolle=Migrator`) legt **alle** Marten-Objekte (inkl. der sonst lazy
   erzeugten Snapshot-Tabellen) eager und advisory-lock-gesichert an (`CqrsSchemaMigrator`), dann `exit 0`, `restart: no`. Die Nodes
   (`Cluster__Rolle=Mitglied`, AutoCreate.None) warten per `depends_on: migrate: service_completed_successfully` → kein gleichzeitiges
@@ -139,7 +139,7 @@ kommt aus der Beispieldomäne (Bildverarbeitung), nicht aus dem Framework.
 `deploy-linux/start-server.sh`, `deploy-windows/start.ps1`) setzen noch `Pipeline__WatchPath`, `Blazor__Urls` und `GrpcServer__Address`;
 `deploy-linux/start-server.sh` startet beide Hosts ohne Umgebung und setzt `ConnectionStrings__EventStore`. Heute gilt: beide Hosts brauchen
 `--umgebung` bzw. `CQRS_UMGEBUNG`; Host.Blazor liest seine App-Instanz (`--app <instanz>`, `apps/<instanz>.json`), das Verzeichnis des
-Dateiwächters steht in der Quelle der Kamera-App (`apps/linie1.json`, `Quellen:Kamera:Pfad`). `build.sh` schreibt noch das alte Format.
+Dateiwächters steht in seiner Instanz (`funktionen/linie1.json`, `Pfad`). `build.sh` schreibt noch das alte Format.
 
 ## 6.5 Konfiguration: die Umgebungs-Datei
 
@@ -172,15 +172,23 @@ die Karte **Backend** (docs/10 §10.9).
 - **Die App-Instanzen** (`apps/<instanz>.json`, `AppInstanzKonfig`, docs/10 E18): `App` (der Record `X : IApp<Client>`), `Rechner` (aus dem
   Pool, ohne Angabe `localhost`), `Port` (eine App mit Oberfläche; je Rechner eindeutig), `Token` (aus `Identitaeten`; es nennt einen Akteur ihres
   Clients), `Start` (wie die Werkbank sie als Prozess startet: `Skript`, `Argumente`, `Python` oder ein .NET-`Projekt`; ein Host liest es nie),
-  `Dateien` (Verzeichnisse, aus denen sie Dateien zeigt) und `Quellen` (je Quelle der App `Offen`, `Technik` und die Werte der Quellart, flach). Eine
+  und `Dateien` (Verzeichnisse, aus denen sie Dateien zeigt). Eine
   App läuft beliebig oft; welche Instanz ein Prozess ist, sagt `--app <instanz>` bzw. `CQRS_APP` (ohne Angabe die einzige seiner App).
   ```json
   { "App": "ArbeitsplatzApp", "Rechner": "localhost", "Port": 5110, "Token": "sim-arbeitsplatz",
     "Start": { "Projekt": "Host.Blazor" }, "Dateien": [ "${env:HOME}/cqrs-sim/${branch}/DateiErkannt" ] }
   ```
+- **Die Instanzen der Funktionen ohne Eingang** (`funktionen/<instanz>.json`, `FunktionsInstanzKonfig`, docs/04 §4.7): `Funktion` (eine Klasse mit
+  `Auf(CancellationToken)` bzw. `IAnnahme`), `Rechner` (aus dem Pool, ohne Angabe `localhost`), `Token` (aus `Identitaeten`; hinein gibt der erste
+  seiner Akteure, der darf, was ihre Übersetzungen machen), wahlweise `Technik`, bei einer Annahme der `Port` (je Rechner eindeutig) und flach die
+  Werte ihres Konfig-Records. Eine Funktion läuft beliebig oft — zwei Verzeichnisse sind zwei Instanzen; laufen tun sie im Rechnerdienst ihres Rechners.
+  ```json
+  { "Funktion": "Dateiwaechter", "Rechner": "localhost", "Token": "sim-kamerasystem",
+    "Pfad": "${env:HOME}/cqrs-sim/${branch}/DateiErkannt", "Fertig": "Stabil", "Kennung": "PfadGroesseZeit" }
+  ```
 
 Jeder Wert lässt sich per `__`-Variable überschreiben, z. B. `Rechner__grpc1__Adresse=10.0.0.4`, ein Wert einer Instanz unter
-`Graphen__<instanz>__<Knoten>__<Feld>`, einer App-Instanz unter `Apps__<instanz>__Quellen__<Quelle>__<Feld>`. Die **Rolle** eines Knotens heißt
+`Graphen__<instanz>__<Knoten>__<Feld>`, einer Instanz einer Funktion ohne Eingang unter `Funktionen__<instanz>__<Feld>`. Die **Rolle** eines Knotens heißt
 `Cluster__Rolle` mit den Werten `Allein` (Standard) / `Migrator` / `Mitglied`.
 
 Intern übersetzt `AddCqrs` die Umgebung in den `CqrsFrameworkBuilder` (`AddCqrsFramework`); der Builder ist kein Nutzer-Schalter. Der Typ
@@ -212,8 +220,8 @@ Beide Endpunkte sind ohne Port-Bindung gemappt; per HTTP/1.1 erreichbar sind sie
 - **JSON-Eingang** `/eingang/*` (`Infrastructure/Eingang/JsonEingang.cs`): `command`, `query`, `rechte` —
   Commands und Queries als Akteur (Header `akteur-token` → Akteur-Tor; ein Command ohne Ziel wird ein offener Eingang am Kopf der Instanz, die ihn
   nimmt). Nur mit `Transport:JsonEingang` (Sim an, Prod aus; CLAUDE.md W6).
-Die **Annahme** eines Webhooks (`POST /eingang/webhook/<Pfad>`) nimmt nicht der Host an, sondern der Rechnerdienst der App-Instanz auf deren Port
-(`Client.Infrastructure/Quellen/Annahmen.cs`, docs/04 §4.7): Kopf `kennung` Pflicht (sonst 400), Kopf `schluessel`, wenn die Quelle einen nennt
+Die **Annahme** eines Webhooks (`POST /eingang/webhook/<Pfad>`) nimmt nicht der Host an, sondern der Rechnerdienst der Webhook-Instanz auf deren Port
+(`Client.Infrastructure/Instanzen/Annahmen.cs`, docs/04 §4.7): Kopf `kennung` Pflicht (sonst 400), Kopf `schluessel`, wenn die Instanz einen nennt
 (sonst 401), unbekannter Pfad 404; `202 {kennung, element}` erst nach der Quittung über die Leitung, `503` „später“ ohne Verbindung oder wenn es
 scheitert — der Absender wiederholt mit derselben Kennung.
 

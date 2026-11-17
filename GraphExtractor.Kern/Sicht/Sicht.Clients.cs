@@ -19,8 +19,8 @@ public sealed partial class Sicht
     /// <summary>Die App des Codes namens <paramref name="name"/>.</summary>
     private JsonObject? AppNamens(string name) => _apps.FirstOrDefault(a => S(a, "name") == name);
 
-    /// <summary>Die Felder der Konfig-Records einer Quellart in ihrer Reihenfolge: Name → Typ.</summary>
-    private static List<(string Feld, string Typ)> QuellartFelder(JsonObject q) =>
+    /// <summary>Die Felder der Konfig-Records einer Funktion ohne Eingang in ihrer Reihenfolge: Name → Typ.</summary>
+    private static List<(string Feld, string Typ)> OhneEingangFelder(JsonObject q) =>
         Alle(q["konfigs"]).SelectMany(c => Alle(c["felder"])).Select(f => (S(f, "feld"), S(f, "typ"))).ToList();
 
     /// <summary>Ein Wert aus der rohen Datei als Text (eine Liste kommagetrennt).</summary>
@@ -121,7 +121,7 @@ public sealed partial class Sicht
         // Die Pfade der Annahmen dieser Umgebung (je Pfad die Instanzen, die ihn nennen) — ein Pfad gehört genau einer.
         var pfade = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var (name, i) in instanzen)
-            if (QuellartNamens(S(i, nameof(FunktionsInstanzKonfig.Funktion))) is { } qa && B(qa, "annahme")
+            if (OhneEingangNamens(S(i, nameof(FunktionsInstanzKonfig.Funktion))) is { } oe && B(oe, "annahme")
                 && Annahmevertrag.Normal(WertText(i[Annahmevertrag.Pfad])) is { Length: > 0 } p)
                 (pfade.TryGetValue(p, out var l) ? l : pfade[p] = []).Add(name);
         foreach (var (name, i) in instanzen)
@@ -130,9 +130,9 @@ public sealed partial class Sicht
             var funktion = S(i, nameof(FunktionsInstanzKonfig.Funktion));
             var rechner = FunktionsRechner(i);
             var token = WertText(i[nameof(FunktionsInstanzKonfig.Token)]);
-            var qa = QuellartNamens(funktion);
+            var oe = OhneEingangNamens(funktion);
             if (funktion.Length == 0) befunde.Add("keine Funktion genannt");
-            else if (qa == null) befunde.Add($"{funktion} ist keine Funktion ohne Eingang (IAsyncEnumerable<T> Auf(CancellationToken) bzw. eine Annahme)");
+            else if (oe == null) befunde.Add($"{funktion} ist keine Funktion ohne Eingang (IAsyncEnumerable<T> Auf(CancellationToken) bzw. eine Annahme)");
             // Wer hineingibt: ein Akteur des Tokens (ohne Tor jeder), der alles darf, was die Übersetzungen machen.
             IReadOnlyList<string> kandidaten = _akteure.Select(a => S(a, "name")).Order(StringComparer.Ordinal).ToList();
             if (tokens != null)
@@ -143,7 +143,7 @@ public sealed partial class Sicht
             }
             var meldet = new JsonArray();
             var ziele = new List<string>();
-            foreach (var m in qa == null ? [] : Meldet(qa))
+            foreach (var m in oe == null ? [] : Meldet(oe))
             {
                 var us = _uebersetzungen.Where(u => Basis(S(u, "ein")) == Basis(m)).ToList();
                 if (us.Count == 0) befunde.Add($"keine Übersetzung nimmt {m} — class {m}_{{Command}}_1({m} source) : ITranslate<{m}, {{Command}}>");
@@ -161,20 +161,21 @@ public sealed partial class Sicht
                             ["von"] = "re:" + rechner, ["nach"] = "ue:" + S(u, "_id"), ["typ"] = S(u, "ein"), ["art"] = "eingang", ["eingang"] = name,
                         });
             }
-            var akteur = kandidaten.FirstOrDefault(an => _akteure.FirstOrDefault(a => S(a, "name") == an) is { } a
+            // Ohne Übersetzung gibt sie nichts hinein — dann ist noch kein Akteur bestimmt (die Zeile sagt, dass eine fehlt).
+            var akteur = ziele.Count == 0 ? null : kandidaten.FirstOrDefault(an => _akteure.FirstOrDefault(a => S(a, "name") == an) is { } a
                 && ziele.All(z => L(a, "darf").Any(d => Basis(d) == z)));
             if (akteur == null && ziele.Count > 0)
                 befunde.Add($"kein Akteur{(token.Length > 0 ? " des Tokens " + token : "")} darf, was sie hineingibt ({string.Join(", ", ziele.Distinct())})");
             else if (akteur != null && kandidaten.Count(an => _akteure.FirstOrDefault(a => S(a, "name") == an) is { } a
                          && ziele.All(z => L(a, "darf").Any(d => Basis(d) == z))) > 1)
                 befunde.Add($"mehrere Akteure{(token.Length > 0 ? " des Tokens " + token : "")} dürfen, was sie hineingibt — es gibt {akteur} hinein (der erste)");
-            if (qa != null)
+            if (oe != null)
             {
-                var felder = QuellartFelder(qa).Select(x => x.Feld).ToHashSet(StringComparer.Ordinal);
+                var felder = OhneEingangFelder(oe).Select(x => x.Feld).ToHashSet(StringComparer.Ordinal);
                 foreach (var (k, _) in i)
                     if (!FunktionsInstanzKonfig.Rahmenfelder.Contains(k) && !felder.Contains(k))
                         befunde.Add($"„{k}“ ist kein Wert von {funktion} (Felder: {string.Join(", ", felder.Order(StringComparer.Ordinal).DefaultIfEmpty("keine"))})");
-                if (B(qa, "annahme"))
+                if (B(oe, "annahme"))
                 {
                     if (FunktionsPort(i) <= 0) befunde.Add($"{funktion} nimmt an — die Instanz braucht einen Port, auf dem ihr Rechnerdienst annimmt");
                     var pfad = Annahmevertrag.Normal(WertText(i[Annahmevertrag.Pfad]));
@@ -184,14 +185,14 @@ public sealed partial class Sicht
                 }
             }
             // Die wichtigsten Werte: die gesetzten Felder der Konfig der Funktion in ihrer Reihenfolge, höchstens zwei — ein Schlüssel nur verdeckt.
-            var kurz = (qa == null ? [] : QuellartFelder(qa)).Where(f => i[f.Feld] != null).Take(2)
+            var kurz = (oe == null ? [] : OhneEingangFelder(oe)).Where(f => i[f.Feld] != null).Take(2)
                 .Select(f => (JsonNode)(f.Feld + ": " + (f.Feld == Annahmevertrag.Schluessel ? "•••" : WertText(i[f.Feld])))).ToArray();
             var o = new JsonObject
             {
                 ["funktion"] = funktion, ["rechner"] = rechner, ["token"] = token, ["port"] = FunktionsPort(i), ["akteur"] = akteur ?? "",
-                ["annahme"] = qa != null && B(qa, "annahme"), ["meldet"] = meldet, ["kurz"] = new JsonArray(kurz), ["befunde"] = Arr(befunde),
+                ["annahme"] = oe != null && B(oe, "annahme"), ["meldet"] = meldet, ["kurz"] = new JsonArray(kurz), ["befunde"] = Arr(befunde),
             };
-            if (qa != null && QuellartKarte(qa) is { } qk) o["funktionsKarte"] = qk;
+            if (oe != null && OhneEingangKarte(oe) is { } qk) o["funktionsKarte"] = qk;
             aus[name] = o;
         }
         return aus;

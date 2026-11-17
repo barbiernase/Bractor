@@ -75,7 +75,7 @@ public sealed class MahnungNachSchaetzung : IFunktion
 // ── Import ──
 
 // Der Eingang: aus der angenommenen Datei der Import (Id aus der Herkunft). Am Kopf nimmt er einen Command des Katalogs — keine Meldung: was ein
-// Dateiwächter findet, macht die Übersetzung der Akteur-Seite (bei der Ablage) zu diesem Command.
+// Dateiwächter findet, macht eine Übersetzung (Warenkatalog) zu diesem Command.
 public sealed class Katalogeingang : IFunktion
 {
     public Importieren Auf(NimmKatalogdateiAn d, Herkunft h) => new(h.NeueId("import:" + d.RelativerPfad), d.Pfad);
@@ -127,8 +127,8 @@ public sealed class Feldbus : ISensorbus
     public Task<double?> LiesAsync(Guid sensor, CancellationToken ct) => Task.FromResult<double?>(null);
 }
 
-// Die Annahme am Kopf der Messkette nimmt einen Command des Katalogs — keine Meldung: was die Sensorabfrage meldet (Rohwert), macht die Übersetzung
-// der Akteur-Seite (beim Sensornetz) zu diesem Command; sie reicht ihn in die Aufbereitung.
+// Die Annahme am Kopf der Messkette nimmt einen Command des Katalogs — keine Meldung: was die Sensorabfrage meldet (Rohwert), macht eine Übersetzung
+// (Messnetz) zu diesem Command; sie reicht ihn in die Aufbereitung.
 public sealed class Messwertannahme : IFunktion
 {
     public Messwert Auf(NimmMesswert m) => new(m.Sensor, m.Wert, m.GemessenAm);

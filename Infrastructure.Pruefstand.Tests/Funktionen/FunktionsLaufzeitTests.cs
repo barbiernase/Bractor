@@ -21,7 +21,7 @@ namespace Infrastructure.Pruefstand.Funktionen;
 /// Ausgaben), je Umsetzung ein Kind (Commands mit Ids aus Aufruf, Ort und Stelle). Die Pläne baut der Test von Hand wie der Generator (Wege aus den
 /// Typen, verlierbar je Quelle); der Emitter ist eine Naht. Bewiesen: die Folge mit ihren Ids, zwei Werte an einem Schritt (zweimal gerechnet), Wahl,
 /// Strom, eine verlierbare Kante (hält den Kopf nicht auf), Rückstau, der gescheiterte Kopf, der Neustart vom Kopf mit denselben Ids und ein Zustand,
-/// der nach einem Absturz nichts doppelt zählt. Quellen sind keine Knoten mehr: ihren Läufer prüft <c>QuellLaeuferTests</c>.
+/// der nach einem Absturz nichts doppelt zählt. Funktionen ohne Eingang sind keine Knoten: ihren Läufer prüfen die Tests unter <c>Instanzen/</c>.
 /// </summary>
 public class FunktionsLaufzeitTests
 {

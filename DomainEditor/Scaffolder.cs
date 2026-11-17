@@ -142,8 +142,8 @@ public static class Scaffolder
 
         // ── Funktionen ohne Eingang (docs/04 §4.7) → je NEUE ihre Klasse (eigene Datei im Katalog, throw-Stub ihres Auf ohne Nachricht); eine
         //    bestehende gehört dem Code, eine des Frameworks schreibt der Editor nie ──
-        foreach (var q in modell.Quellarten.Where(q => q.Datei == null && !q.Framework))
-            dateien.Add(Platziert(null, Verzeichnis(modell, q.Namespace), $"{q.Name}.cs", QuellartDatei(q, modell), DateiArt.Typen));
+        foreach (var q in modell.OhneEingang.Where(q => q.Datei == null && !q.Framework))
+            dateien.Add(Platziert(null, Verzeichnis(modell, q.Namespace), $"{q.Name}.cs", OhneEingangDatei(q, modell), DateiArt.Typen));
 
         if (modell.Lesen is { } lesen) dateien.AddRange(LeseseitenDateien(modell, lesen));
 
@@ -291,19 +291,13 @@ public static class Scaffolder
         return v != null ? $"{v}/{name}" : $"{Unplatziert}{name}";
     }
 
-    /// <summary>Die Parameter einer App: je Quelle <c>[Uebersetzt&lt;U&gt;] Quellart Name</c> (Reihenfolge der Quellen).</summary>
-    public static string AppParameter(App a) => string.Join(",\n    ", a.Quellen.Select(q =>
-        string.Concat(q.Uebersetzungen.Select(u => $"[Uebersetzt<{u}>] ")) + q.Quellart + " " + q.Name));
-
-    /// <summary>Eine App: <c>public sealed record X(…Quellen…) : IApp&lt;Client&gt;;</c> — ohne eigene Member.</summary>
-    public static string AppRecord(App a) => a.Quellen.Count == 0
-        ? $"public sealed record {a.Name} : IApp<{a.Client}>;\n"
-        : $"public sealed record {a.Name}(\n    {AppParameter(a)}) : IApp<{a.Client}>;\n";
+    /// <summary>Eine App: <c>public sealed record X : IApp&lt;Client&gt;;</c> — ohne Parameter, ohne eigene Member.</summary>
+    public static string AppRecord(App a) => $"public sealed record {a.Name} : IApp<{a.Client}>;\n";
 
     private static string AppDatei(string ns, List<App> apps, EditorModell modell)
     {
-        // usings: der Client (und über die Übersetzungen ihre Namespaces), die Quellarten (Usings der App, z. B. Core.Katalog).
-        var b = Kopf(ns, Usings(ns, modell, [modell.Rahmen.VertragsNamespace], apps.Select(a => a.Client).Concat(apps.SelectMany(a => a.Quellen.SelectMany(q => q.Uebersetzungen))),
+        // usings: der Client (und die Usings der App, wie geschrieben).
+        var b = Kopf(ns, Usings(ns, modell, [modell.Rahmen.VertragsNamespace], apps.Select(a => a.Client),
             apps.SelectMany(a => a.Usings)));
         for (var i = 0; i < apps.Count; i++)
         {
@@ -556,7 +550,7 @@ public static class Scaffolder
     /// Eine NEUE Funktion ohne Eingang: <c>public sealed class X(Konstruktor) : IFunktion</c> mit einem throw-Stub ihres <c>Auf(CancellationToken)</c> —
     /// nie ein Knoten. Was sie meldet, steht in der Signatur (ein asynchroner Strom ihrer Meldungen).
     /// </summary>
-    private static string QuellartDatei(Quellart q, EditorModell modell)
+    private static string OhneEingangDatei(FunktionOhneEingang q, EditorModell modell)
     {
         var b = Kopf(q.Namespace, Usings(q.Namespace, modell, [modell.Rahmen.VertragsNamespace], q.Meldet.Concat(q.Konstruktor.Select(p => p.Typ)), []));
         Doku(b, q.Doku, "");
@@ -569,7 +563,7 @@ public static class Scaffolder
         }
         b.AppendLine($"public sealed class {q.Name}{ctor} : {IFunktion}");
         b.AppendLine("{");
-        b.Append(LauscheStub(q, "    "));
+        b.Append(SelbstStub(q, "    "));
         b.AppendLine("}");
         return b.ToString();
     }
@@ -602,11 +596,14 @@ public static class Scaffolder
          .. e.Faehigkeiten];
 
     /// <summary>Eine Funktion ohne Eingang rechnet so (docs/04 §4.7): ein asynchroner Strom ihrer Meldungen, mit dem Abbruch als einzigem Parameter.</summary>
-    public static string LauscheKopf(Quellart q) =>
-        $"async {Rueckgabe(q.Meldet, strom: true, asynchron: true)} {Abstractions.Funktionsvertrag.Auf}([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)";
+    public static string SelbstKopf(FunktionOhneEingang q) =>
+        $"async {SelbstRueckgabe(q)} {Abstractions.Funktionsvertrag.Auf}([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)";
 
-    private static string LauscheStub(Quellart q, string einzug) =>
-        $"{einzug}public {LauscheKopf(q)}\n{einzug}{{\n{einzug}    await Task.CompletedTask;\n{einzug}    throw new NotImplementedException(\"TODO: {q.Name}.Auf\");\n"
+    /// <summary>Die Rückgabe ihres <c>Auf</c>: <c>IAsyncEnumerable</c> ihrer Meldung bzw. einer Wahl <c>OneOf&lt;…&gt;</c> (je Meldung ein Ausgang).</summary>
+    public static string SelbstRueckgabe(FunktionOhneEingang q) => Rueckgabe(q.Meldet, strom: true, asynchron: true);
+
+    public static string SelbstStub(FunktionOhneEingang q, string einzug) =>
+        $"{einzug}public {SelbstKopf(q)}\n{einzug}{{\n{einzug}    await Task.CompletedTask;\n{einzug}    throw new NotImplementedException(\"TODO: {q.Name}.Auf\");\n"
         + $"{einzug}    yield break;\n{einzug}}}\n";
 
     public static string FunktionsKopf(BausteinEingang e) =>
@@ -1096,7 +1093,7 @@ public static class Scaffolder
         foreach (var f in modell.BausteinFunktionen) nsVon.TryAdd(f.Name, f.Namespace);   // z. B. IDarf<IFunktion> am Akteur, Client über einen verkörperten Akteur
         foreach (var a in modell.Akteure) nsVon.TryAdd(a.Name, a.Namespace);      // IVerkoerpert<Akteur> am Client
         foreach (var c in modell.Clients) nsVon.TryAdd(c.Name, c.Namespace);      // IApp<Client> an der App
-        foreach (var u in modell.Uebersetzungen) nsVon.TryAdd(u.Name, u.Namespace);   // [Uebersetzt<U>] an einer Quelle
+        foreach (var u in modell.Uebersetzungen) nsVon.TryAdd(u.Name, u.Namespace);   // Übersetzungen beim Namen
         foreach (var g in modell.Graphen) nsVon.TryAdd(g.Name, g.Namespace);      // ein Graph als Knoten eines anderen
         foreach (var a in modell.Aggregate) nsVon.TryAdd(a.Name, a.Namespace);    // der Schlüssel eines Bündels ([Ueber<Aggregat>])
 

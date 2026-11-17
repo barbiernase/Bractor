@@ -1,14 +1,14 @@
 # 04 — Konsum, Funktionen und Uhr
 
-Stand 2026-11-09, gegen den Code geprüft. Wie man Projektion, Reader, Funktion, Graph und Quelle schreibt, steht in [10](10-entwickler-api.md).
+Stand 2026-11-14, gegen den Code geprüft. Wie man Projektion, Reader, Funktion und Graph schreibt, steht in [10](10-entwickler-api.md).
 
 Durabler Konsument des Logs ist nur die **Projektion**: sie schreibt ein Read-Model (replaybar); der Wecker am Commit weckt schnell, der Takt je
 Partition heilt verlorene Weckrufe, gelesen wird geordnet aus dem Event-Store (Invariante 1), der Fortschritt liegt durabel im Store. Gerechnet
 wird vor dem Aggregat in **Funktionsgraphen**: eine Funktion ist eine Klasse mit typisierten Ports, ein Graph nennt Funktionen als Knoten, jede
 Kante steht als `[Von(nameof(…))]` am nehmenden Knoten, jeder Kopf als `[Kopf]`; ein Graph läuft als Instanz, jede Kopf-Nachricht startet eine Kette (jeder Schritt rechnet je Nachricht). Funktionen lesen nie das Log, zwischen ihnen
 fließen Commands; genau einmal wirkt, was einen Graphen verlässt, über die offenen Eingänge am Kopf und die Inbox der Ziele (§4.4). Funktionen und
-Graphen liegen **nur in Katalogen** (domänenneutral); domänenspezifisch machen sie die **Übersetzungen** einer Anwendung (§4.4). Eine **Quelle**
-ist eine Funktion des Katalogs am Kopf eines Graphen (§4.7). Was ein Baustein ist, folgt aus seiner Code-Form (Marker-Interface,
+Graphen liegen **nur in Katalogen** (domänenneutral); domänenspezifisch machen sie die **Übersetzungen** einer Anwendung (§4.4). Was draußen
+geschieht, meldet eine **Funktion ohne Eingang**, die als Instanz auf einem Rechner läuft (§4.7). Was ein Baustein ist, folgt aus seiner Code-Form (Marker-Interface,
 Fähigkeits-Parameter, Signatur); einen zweiten Marker gibt es nicht. Zeit kommt über die **Uhr**: ein Decide setzt eine Frist, die Uhr sendet sie fällig.
 
 | Konsument | Code-Form | Schleife | Fortschritt | Neu abspielbar |
@@ -112,7 +112,7 @@ Kommt nichts hinein, arbeiten nur die Takte (gemessen auf dem Messserver, Diagno
 - **Batch-Poll** alle 30 s je Projektion und Partition eine Weckung, ohne Neues eine Abfrage (Beispieldomäne: 5 Projektionen × 8 Partitionen =
   40 Abfragen je 30 s — er wächst mit Projektionen × Partitionen, PF-15);
 - **Zusteller** jede Sekunde je Knoten die fälligen offenen Eingänge (eine Abfrage über den Index von `cqrs_eingaenge`);
-- **Quellen** im Rechnerdienst nach ihrer Art: der Dateiwächter scannt sein Verzeichnis je Intervall (Standard 1 s), der Taktgeber wartet auf sein
+- **Instanzen der Funktionen ohne Eingang** im Rechnerdienst nach ihrer Art: der Dateiwächter scannt sein Verzeichnis je Intervall (Standard 1 s), der Taktgeber wartet auf sein
   Intervall — im Host nichts davon;
 - **Uhr** jede Sekunde die DB-Uhr und die fälligen Fristen (eine Abfrage über den Index von `cqrs_fristen`).
 
@@ -145,7 +145,7 @@ Frage, die Projektionen dahinter (aus den Lese-Fähigkeiten: die Projektionen, d
 `Id<T>`-Felder von Antwort und Query) — ohne `ctx.Track` und ohne Reader-Attribut. Eine Query hat genau ein Ziel (R4): statt eines Readers kann
 sie ein Aggregat beantworten (`Frage` im Decider, exakter Stand mit seiner Version, ohne Projektion dahinter — [03](03-schreibseite.md) §3.1 (d)).
 
-Eine Funktion erkennt der `FunktionsBausteinGenerator` an `IFunktion` und den `Auf`-Methoden (eine Quellart an `IQuellart` und `Lausche`), einen Graphen der
+Eine Funktion erkennt der `FunktionsBausteinGenerator` an `IFunktion` und den `Auf`-Methoden (eine Funktion ohne Eingang an ihrem `Auf` ohne Nachricht bzw. `IAnnahme`), einen Graphen der
 `GraphGenerator` am Record mit `IGraph` (§4.4). Eine Funktion darf Lese-Fähigkeiten nehmen, nie Schreib-Fähigkeiten: was sie bewirkt, geht als
 Command an ein Aggregat.
 
@@ -248,7 +248,7 @@ je `Auf` der Eingang als Objekt, die Ausgaben in Reihenfolge, reflexionsfrei).
 **Zusammenführen, Einsammeln, Warten** stehen im Logik-Code, nicht in der Signatur. Mehrere Nachrichten, `T?`, `OneOf<…>` oder
 `IReadOnlyList<T>` als Eingang sind ein Formfehler (CQRS100, GR-EINGANG). Drei Wege, in dieser Reihenfolge:
 
-- **Die Nachricht trägt mit, was danach gebraucht wird.** Die Vorschau der Bildaufbereitung trägt die Datei der Quelle, so deutet die letzte
+- **Die Nachricht trägt mit, was danach gebraucht wird.** Die Vorschau der Bildaufbereitung trägt die Datei mit, aus der sie stammt, so deutet die letzte
   Funktion das Bild aus ihr allein (`Bildvorschau.Katalog/Dateinamendeutung.cs`):
   ```csharp
   public OneOf<BildGedeutet, DateinameUnbekannt> Auf(VorschauErstellt vorschau) => …;
@@ -266,7 +266,7 @@ desselben Graphen, von denen er bekommt; eine genannte Quelle speist die Ports, 
 Typen allein entsteht innen keine Kante: ein neuer Knoten bekommt nichts, was er nicht nennt, und eine Kette gleichen Typs (`Bild → Bild → Bild`)
 ist kein Kreis. Ein **Kopf** trägt `[Kopf]` und nimmt von außen (von einem Client, vom Ausgang eines anderen Graphen), was keine
 genannte Quelle speist — je Eingangstyp genau einer; ein Knoten kann beides tragen (ein `Auf` von außen, eines von innen). Jeder Knoten trägt
-`[Kopf]`, `[Von]` oder beides; ein Graph ohne Kopf ist ein Fehler (eine Quellart ist nie ein Knoten, §4.7). Was ein Knoten ausgibt und kein Knoten über `Von`
+`[Kopf]`, `[Von]` oder beides; ein Graph ohne Kopf ist ein Fehler (eine Funktion ohne Eingang ist nie ein Knoten, §4.7). Was ein Knoten ausgibt und kein Knoten über `Von`
 von ihm nimmt, verlässt den Graphen — als Command an ein Aggregat oder an den Kopf eines anderen Graphen (zwischen den Bausteinen
 bleibt es beim Typ-Routing mit genau einem Empfänger, Invariante 3), als Hinweis an die Akteure, die ihn hören. Ein Graph ist kreisfrei über seine Knoten (einen Command an den eigenen Kopf darf er geben — das ist eine
 neue Kette). Seine **Signatur** ergibt sich (Eingänge = Köpfe, Ausgänge = was ihn verlässt), deshalb ist ein Graph als Knoten in einem anderen eine
@@ -276,7 +276,7 @@ ist der Adapter eine eigene kleine Funktion. Der `GraphGenerator` erzeugt `Gener
 und Erzeugern, Köpfe, Ebenen); dieselbe Lesart (`Graphform`) liest der `GraphAnalyzer` (CQRS115: GR-GRAPH, GR-KANTE, GR-KOPF), der
 Extractor und `--graph <Typ>`. Eine Funktion in keinem Graphen läuft nie (CQRS117, Warnung).
 ```csharp
-// Bildvorschau.Katalog/Graphen.cs — eine Kette im Katalog; jede Nachricht trägt die Datei der Quelle mit
+// Bildvorschau.Katalog/Graphen.cs — eine Kette im Katalog; jede Nachricht trägt die Datei mit, aus der sie stammt
 public sealed record Bildaufbereitung(
     [Kopf] Bildeinlesen Einlesen,
     [Von(nameof(Einlesen))] Bildverkleinerung Verkleinern,
@@ -305,8 +305,8 @@ Event (eine Antwort), `TTarget` ein Command (CQRS121); ein Graph nennt eine Übe
   Kopf eines Graphen.
 - **Kopf:** einen Command ohne Ziel eines Clients (eine Nachricht der Domäne) übersetzt der Eingang in den Eingang eines Graphen
   (`Verkettung.Ziele`).
-- **Akteur-Seite:** eine Übersetzung mit einer **Meldung** als Quelle (`ITranslate<DateiGefunden, LiesBild>`, bei den Akteuren) rechnet der Läufer
-  einer Quelle im Rechnerdienst (§4.7).
+- **Meldung:** eine Übersetzung mit einer **Meldung** als Quelle (`ITranslate<DateiGefunden, LiesBild>`) rechnet der Rechnerdienst, der die Instanz
+  der Funktion ohne Eingang laufen lässt (§4.7).
 Der Wirker in der Spur ist die Übersetzung (`uebersetzung:<Name>`). Ein Graph eines Katalogs **läuft** in einer Anwendung, wenn eine Übersetzung oder
 ein Akteur ihn bindet.
 ```csharp
@@ -332,11 +332,11 @@ nötig bei mehreren):
 { "Graph": "Bildaufbereitung", "Straenge": 4,
   "Verkleinern": { "Wiederholungen": 1, "AusgabePfad": "${env:HOME}/cqrs-sim/${branch}/preprocessed" } }
 ```
-Je Umgebung läuft ein Graph genau einmal (ein Command hat genau einen Empfänger); was je Linie oder Verzeichnis verschieden ist, sind Eingänge eines
-Clients (§4.7), die Nachricht trägt es mit. Der Start prüft jede Instanz (`GraphInstanzen.Aus`): den Graphen gibt es, jeder Schlüssel ist ein Knoten,
+Je Umgebung läuft ein Graph genau einmal (ein Command hat genau einen Empfänger); was je Linie oder Verzeichnis verschieden ist, sind Instanzen einer
+Funktion ohne Eingang (§4.7), die Nachricht trägt es mit. Der Start prüft jede Instanz (`GraphInstanzen.Aus`): den Graphen gibt es, jeder Schlüssel ist ein Knoten,
 der Rechner ist ein Name, und kein Graph läuft zweimal. Die Werte der Konfig-Records und die Wahl der Technik bindet
 `BindeTechnik` streng (fehlend, unbekannt, mehrdeutig, Kreis über Technik: Boot-Fehler). Ohne Umgebung (Prüfstände, Tests) läuft je Graph eine
-Instanz unter seinem Namen. Den Akteur erbt die Kette von ihrem Auslöser (einem Client, dem Eingang einer Quelle, einer Kette).
+Instanz unter seinem Namen. Den Akteur erbt die Kette von ihrem Auslöser (einem Client, der Instanz einer Funktion ohne Eingang, einer Kette).
 
 **Kette.** Eine Nachricht am Kopf startet eine **Kette** (`Infrastructure/Funktionen/Kette.cs`). Jeder Schritt — der Parent eines Knotens — nimmt
 eine Nachricht als **Aufruf**, lässt ein Kind sein `Auf` rechnen und schlägt jede Ausgabe in der **Wegtabelle** nach (generiert aus den `[Von]`,
@@ -354,9 +354,9 @@ sofort. Haltbar ist allein der Kopf: fehlt sein „fertig“ (Absturz, Umzug), k
 eines Aufrufs aus der Kennung seiner Nachricht, dem Ort (`instanz/knoten`) und der Operation (`Kettenvertrag.Aufruf`); die Nachricht, die er an
 Knoten desselben Graphen gibt, aus Aufruf, Ort und Stelle (`Kettenvertrag.Weiter`); die Command-Id aus Aufruf, Stelle, Typ und Ziel
 (`Kettenvertrag.Befehl`; die Stelle zählt über den ganzen Aufruf, auch Ausgaben auf Antworten). Am Kopf ist die Nachricht der Eingang, bei einer
-Eingang aus einer Quelle seine Kennung aus Instanz, Quelle und Kennung der Meldung (`Kettenvertrag.Element`, aus dem Inhalt des Elements, nie aus seiner Stelle). Neue Aggregat-Ids
+Meldung einer Funktion ohne Eingang die Kennung des Elements aus Instanz und Kennung der Meldung (`Kettenvertrag.Element`, aus dem Inhalt des Elements, nie aus seiner Stelle). Neue Aggregat-Ids
 leitet die Funktion über `h.NeueId<T>(zweck)` ab (R13). `Herkunft` nennt bei einem Eingang eines Clients, der auf ein Fakt reagiert, dessen Stream und
-Version, aus einer Quelle die Kennung ihres Elements als Stream (Version 0) und die Zeit, dazu den Akteur der Kette.
+Version, aus einer Funktion ohne Eingang die Kennung ihres Elements als Stream (Version 0) und die Zeit, dazu den Akteur der Kette.
 
 **Fehler und Rückstau.** Das `Zeitlimit` eines Knotens begrenzt eine Rechnung (danach gilt sie als gescheitert). Wirft ein Knoten, rechnet ihn der
 Parent bis `Wiederholungen` erneut; danach antwortet er „gescheitert“, das über die gesicherten Kanten bis zum Kopf reicht: der durable Kopf wird
@@ -390,7 +390,7 @@ gesicherten Zustand — je Instanz und Knoten eine Zeile in `cqrs_zustaende` (`Z
 Reflection gepackt). Die Aktivierung lädt ihn beim Beginn; nach jedem Aufruf geht ein Schnappschuss an den Parent, der den letzten sichert, dessen
 Aufruf und alle früheren beendet sind — mit den Kennungen dieser Aufrufe (`§gesehen`). Kommt nach einem Absturz einer davon erneut, antwortet der
 Parent „fertig“, ohne neu zu rechnen: was der Stand enthält, zählt nicht doppelt. Ein Schreiber: eine Instanz mit Zustand
-nennt im Cluster ihren **Rechner** (Pflicht, sonst Boot-Fehler) und läuft nur dort — ein Modell auf seiner GPU (ein Eingang aus einer Quelle ebenso,
+nennt im Cluster ihren **Rechner** (Pflicht, sonst Boot-Fehler) und läuft nur dort — ein Modell auf seiner GPU (die Instanz einer Funktion ohne Eingang ebenso,
 §4.7). Fällt der Rechner aus, zieht nichts um: die durablen Eingänge warten in `cqrs_eingaenge`. Im Einzelknoten-Betrieb ist der eine Host jeder Rechner. Was aus Fakten gelernt wird, gehört weiter in eine Projektion, die Funktion liest es per Lese-Fähigkeit:
 ```csharp
 public sealed class Schaetzer(IZaehlwerk zaehler) : IFunktion         // Prüfdomäne, Graph Merkmalbildung
@@ -414,8 +414,8 @@ Zwischen Knoten desselben Graphen reist nichts als Eingang — das tragen die Au
 **Hinweise** (`Infrastructure/Funktionen/Hinweise.cs`). Ein Hinweis aus einem Knoten oder eine gescheiterte Kette geht nur an die Verteiler und
 von dort an die Sitzungen der Akteure, die ihn hören — ohne Log, höchstens einmal. Was ein Knoten braucht, ist ein Command.
 
-**Bestand.** Beispieldomäne: die **Bildaufbereitung** aus `Bildvorschau.Katalog` (Kopf `LiesBild`, den das `KameraSystem` gibt — verwirklicht
-durch die Dateiwächter des Clients `Linienrechner`, §4.7: `Bildeinlesen` → `BildEingelesen` → `Bildverkleinerung` → `BildVerkleinert` → `Kontrastausgleich` → `VorschauErstellt` (trägt die Datei der Quelle
+**Bestand.** Beispieldomäne: die **Bildaufbereitung** aus `Bildvorschau.Katalog` (Kopf `LiesBild`, den das `KameraSystem` gibt — über die Instanzen
+eines Dateiwächters und die Übersetzung `DateiGefunden_LiesBild_1`, §4.7: `Bildeinlesen` → `BildEingelesen` → `Bildverkleinerung` → `BildVerkleinert` → `Kontrastausgleich` → `VorschauErstellt` (trägt die Datei
 mit) → `Dateinamendeutung` → `BildGedeutet`, im Ablauf übersetzt ↦ `NimmBildAuf` (flache Felder, das Decide baut `BildMeta` und `BildVersion`);
 `BildNichtLesbar` und `DateinameUnbekannt` sind Hinweise des Katalogs), die Pflege eines Datensatzes und die Meldung eines fertigen Teils als **Reaktionen eines Clients** (Schritt 6, kein Graph mehr: der
 `ReaktionsWorker` hört als `Datensatzpfleger` `RangeAngefordert` bzw. `EinfrierenAngefordert`, liest per Query und gibt `NimmRangeAuf` bzw.
@@ -497,7 +497,7 @@ entschieden wurde (Kopf-Prüfung, [03 §3.3](03-schreibseite.md)). Die Ablehnung
 **Analyzer-Zwang** (`CommandEmitAnalyzer`): **CQRS020** (`RequestAsync<CommandResult>` oder `FrageAsync<CommandResult>` außerhalb von
 Emitter/Dispatcher), **CQRS021** (roher Command-Send mit `CancellationToken.None`/`default`).
 
-## 4.7 Uhr und Quellen
+## 4.7 Uhr und Funktionen ohne Eingang
 
 **Uhr** (`Abstractions/Uhr.cs`, `Infrastructure/Uhr/`). Ein Decide gibt `Frist<TCmd>(Befehl, Nach)` aus; der generierte Handler macht daraus
 das Event `FristGesetzt` (ein `IRahmenEvent`), und der Actor legt in derselben Transaktion eine Beilage ins Fälligkeits-Verzeichnis
@@ -506,74 +506,88 @@ sie jede Sekunde an (`UhrTakt`, verlierbar). Sie liest die fälligen Fristen üb
 der Command-Id aus Stream und Version des Frist-Events und trägt sie erst nach entschiedenem Ausgang aus — doppelt gefeuert wirkt es über die
 Inbox des Ziels einmal. In Sim verschiebt ein Uhr-Versatz die Datenbank-Uhr (Durchspielen).
 
-**Quellen.** Was draußen geschieht — eine Datei ist fertig, ein Intervall beginnt, ein Webhook wird gerufen —, meldet eine **Quellart**: eine Klasse
-`: IQuellart` mit `Lausche(CancellationToken)`, einem asynchronen Strom ihrer **Meldungen** (`IMeldung`, kein Command) — oder eine **Annahme**
-(`: IAnnahme<Aufruf>`), die nicht lauscht: ihre Meldungen nimmt der Rechnerdienst an, was sie meldet, steht im Typargument (ein `Lausche` an ihr ist
-CQRS100, ebenso eine andere Meldung als `Aufruf` — aus dem HTTP-Aufruf wird ein `Aufruf`). Ihr Konstruktor nimmt wie eine Funktion Konfig-Records,
-Technik und `ILogger<T>` — **keinen gesicherten Zustand** (`IZustand<T>` ist CQRS100): das Framework sichert für eine Quelle nichts; was sie schon
-gesehen hat, merkt sie sich selbst (im Speicher, in einer eigenen Datei — veränderliche Felder sind ihr erlaubt, CQRS105 gilt für sie nicht). Sie liegt
-in einem Katalog (die des Frameworks in `Core/Katalog/`) und ist **nie ein Knoten eines Graphen** (CQRS115). Jede Meldung nennt die **Kennung** ihres
-Elements, aus seinem Inhalt: meldet die Quelle ein Element erneut, trägt es dieselbe Kennung, und das Backend verwirft die Wiederholung.
+**Funktionen ohne Eingang.** Was draußen geschieht — eine Datei ist fertig, ein Intervall beginnt, ein Webhook wird gerufen —, meldet eine
+**Funktion ohne Eingang**: eine Klasse `: IFunktion` mit genau einem `Auf` **ohne Nachricht**, das einen asynchronen Strom ihrer **Meldungen**
+ausgibt (`IAsyncEnumerable<T>` bzw. `IAsyncEnumerable<OneOf<A, B>>` — mehrere Fälle sind mehrere Ausgänge, wie bei jeder Funktion):
+```csharp
+public sealed class Dateiwaechter(Dateiwaechterkonfig konfig) : IFunktion
+{
+    public async IAsyncEnumerable<DateiGefunden> Auf([EnumeratorCancellation] CancellationToken ct) { … }
+}
+```
+Oder sie ist eine **Annahme** (`: IFunktion, IAnnahme<Aufruf>`), die nicht selbst rechnet: ihre Meldungen nimmt der Rechnerdienst an, was sie
+meldet, steht im Typargument (ein `Auf` an ihr ist CQRS100, ebenso eine andere Meldung als `Aufruf` — aus dem HTTP-Aufruf wird ein `Aufruf`). Eine
+Funktion hat entweder `Auf` mit Nachricht (sie ist Knoten eines Graphen) oder dieses eine `Auf` ohne Nachricht — nie beides (CQRS100); in einem Graphen
+steht sie nie (CQRS115), und eine ohne Graph ist kein Befund (sie läuft als Instanz). Ihr Konstruktor nimmt wie jede Funktion Konfig-Records, Technik
+und `ILogger<T>` — **keinen gesicherten Zustand** (`IZustand<T>` ist CQRS100): das Framework sichert für sie nichts; was sie schon gesehen hat, merkt
+sie sich selbst (im Speicher, in einer eigenen Datei — veränderliche Felder sind ihr erlaubt, CQRS105 gilt für sie nicht). Sie liegt in einem Katalog
+(die des Frameworks in `Core/Katalog/`). Eine **Meldung** (`IMeldung`) ist **kein Command**: sie nennt die **Kennung** ihres Elements, aus seinem
+Inhalt — meldet die Funktion ein Element erneut, trägt es dieselbe Kennung, und das Backend verwirft die Wiederholung.
 
-| Quellart | meldet (Kennung) | Konfig (Werte der Quelle) | merkt sich (im Speicher, je Lauf) |
+| Funktion | meldet (Kennung) | Konfig (Werte der Instanz) | merkt sich (im Speicher, je Lauf) |
 |---|---|---|---|
 | `Dateiwaechter` | `DateiGefunden` je fertige, noch nicht gemeldete Datei (relativer Pfad, Größe, letzte Änderung) | `Pfad`, `Muster`, `Unterordner`, `Erkennung` (`Abfrage` oder `EreignisUndAbfrage`), `Intervall`, `Fertig` (`Stabil` über ein `Fenster` oder `Marker` mit `Endung`), `Kennung` (`NameGroesse` oder `PfadGroesseZeit`) | was er gemeldet hat; nach einem Neustart meldet er alles im Verzeichnis erneut |
 | `Taktgeber` | `Takt` je Intervall (sein Beginn, auf das Intervall gerundet, UTC) | `Intervall` (mindestens 1 s) | das letzte Intervall; nach einem Neustart meldet er das laufende erneut |
 | `Webhook` (Annahme) | `Aufruf` je Aufruf an `POST /eingang/webhook/<Pfad>` (die Kennung des Absenders, Kopf `kennung`, Pflicht) | `Pfad` (Pflicht, je Umgebung eindeutig), `Schluessel` (wahlweise, als `${env:NAME}`) | nichts |
 
-Eine Quellart **verwirklicht einen Akteur**: eine **Übersetzung der Akteur-Seite** (`class DateiGefunden_LiesBild_1(DateiGefunden source) :
-ITranslate<DateiGefunden, LiesBild>` in `<Wurzel>.Akteure/Uebersetzungen.cs`) macht aus der Meldung eine Nachricht, die der Akteur darf
-(`KameraSystem : IDarf<LiesBild>`). Welche Quellarten einen Akteur verwirklichen können, folgt daraus. Laufen tut sie als **Quelle einer App**: ein
-Parameter des Records, der einen Client umsetzt, mit der Übersetzung als Attribut (docs/konzept-akteure.md §4.7):
+Aus der Meldung macht eine **Übersetzung nach dem Typ** den Command — dieselbe Art Übersetzung wie für den Ausgang eines Graphen, am selben Ort
+(`<Wurzel>.Uebersetzungen/<Bereich>/Uebersetzungen.cs`; geht sie in den Kopf eines Katalog-Graphen, ist der Bereich der Name des Katalogs):
 ```csharp
-public sealed record KameraApp([Uebersetzt<DateiGefunden_LiesBild_1>] Dateiwaechter Kamera) : IApp<Linienrechner>;
+public sealed class DateiGefunden_LiesBild_1(DateiGefunden source) : ITranslate<DateiGefunden, LiesBild>
+{
+    public LiesBild Translate() => new(Name: source.Name, Pfad: source.Pfad, Groesse: source.Groesse, ErkanntAm: source.ErkanntAm);
+}
 ```
-Wo die App läuft und mit welchen Werten, sagt je **App-Instanz** eine Datei der Umgebung (`umgebungen/<name>/apps/<instanz>.json`,
-`AppInstanzKonfig`): App, Rechner, Port, Token, wie die Werkbank sie startet, und je Quelle `Technik` und die Werte ihrer Konfig, flach wie am
-Knoten einer Instanz — drei Verzeichnisse sind drei Instanzen der App:
+Ziel ist ein Command an ein Aggregat (er geht direkt dorthin) oder ein Command ohne Ziel am Kopf eines Graphen; mehrere Übersetzungen derselben
+Meldung sind eine Gabel. Was eine Funktion der Anwendung meldet und keine Übersetzung nimmt, warnt CQRS126 (eine Instanz davon gäbe nichts hinein).
+
+**Die Instanz.** Laufen tut eine Funktion ohne Eingang als **Instanz auf einem Rechner** — je Instanz eine Datei der Umgebung
+(`umgebungen/<name>/funktionen/<instanz>.json`, `FunktionsInstanzKonfig`): `Funktion`, `Rechner` (aus dem Pool), `Token`, wahlweise `Technik`, bei
+einer Annahme der `Port`, daneben flach die Werte ihres Konfig-Records. Eine Funktion darf beliebig viele Instanzen haben — zwei Linien sind zwei
+Dateien:
 ```json
-{ "App": "KameraApp", "Rechner": "prod-1", "Token": "kamera",
-  "Quellen": { "Kamera": { "Pfad": "/mnt/linie1", "Fertig": "Stabil", "Kennung": "NameGroesse" } } }
+{ "Funktion": "Dateiwaechter", "Rechner": "localhost", "Token": "sim-kamerasystem",
+  "Pfad": "${env:HOME}/cqrs-sim/${branch}/DateiErkannt", "Fertig": "Stabil", "Kennung": "PfadGroesseZeit" }
 ```
-Der Start des Hosts und der Rechnerdienst prüfen jede App-Instanz (`Eingaenge.Aus`, Boot-Fehler mit der Karte `appinstanz:<Instanz>` bzw.
-`eingang:<Instanz>/<Quelle>`): die App
-gibt es, die Werte nennen nur ihre Quellen, das Token gibt es und es nennt einen Akteur ihres Clients; je Quelle ist der Typ eine Quellart, jede ihrer
-Meldungen nimmt eine ihrer Übersetzungen, und ein Akteur des Clients (unter denen des Tokens) darf, was sie geben — er ist der Akteur des Eingangs.
+**Der Akteur kommt aus dem Token:** hineingegeben wird im Namen des ersten Akteurs des Tokens, der alles darf, was ihre Übersetzungen machen
+(`KameraSystem : IDarf<LiesBild>`); er ist der Akteur der Kette. Ohne Tor (keine `Identitaeten`) kommt jeder Akteur in Frage. Der Start des Hosts und der
+Rechnerdienst prüfen jede Instanz (`FunktionsInstanzen.Aus`, Boot-Fehler mit der Karte `funktionsinstanz:<Instanz>`): die Funktion gibt es und sie hat
+keinen Eingang, das Token gibt es, jede Meldung nimmt eine Übersetzung, ein Akteur des Tokens darf, was sie geben, die Werte gehören zu ihrer Konfig.
 Rechner, Pool und Ports prüft `Rechnerregeln` (der Rechner steht im Pool, ein Port je Rechner einmal und nicht der des Hosts). Eine Annahme nennt ihren
-`Pfad` (Pflicht, je Umgebung eindeutig über alle Annahmen) und braucht einen Port der Instanz. Laufen tun die Quellen nicht im Host.
+`Pfad` (Pflicht, je Umgebung eindeutig über alle Annahmen) und braucht einen Port. Laufen tun die Instanzen nicht im Host.
 
 **Der Rechnerdienst** (`Host.Rechner`, `--umgebung <u> --rechner <r>` bzw. `CQRS_UMGEBUNG`, `CQRS_RECHNER`; Laufzeit in
-`Client.Infrastructure/Quellen/`) ist ein Prozess des Frameworks je Rechner. Er nimmt aus der Umgebung die App-Instanzen seines Rechners, prüft sie
-und bindet Werte und Technik-Wahl ihrer Quellen (`BindeTechnik`, wie bei den Knoten). Je Instanz öffnet er eine **Verbindung über die Leitung** wie jede
-App — mit dem Token der Instanz und dem Vertrag ihrer App am Handshake —, darauf je lauschender Quelle einen Läufer und je annehmender die Annahme. Kein
-Cluster, kein Marten; dieselbe Komposition liefert die Tabellen (Quellarten, Übersetzungen, Apps). Ohne Quellen auf seinem Rechner endet er gleich.
-Bricht die Verbindung ab, enden die Läufer der Instanz, sie verbindet neu und beginnt von vorn. Die Werkbank startet ihn mit ⟳ für jeden Rechner dieser
-Maschine, das Verhaltens-Netz neben dem ersten Host, Multinode als eigenen Container (`rechnerdienst-grpc1`).
+`Client.Infrastructure/Instanzen/`) ist ein Prozess des Frameworks je Rechner. Er nimmt aus der Umgebung die Instanzen seines Rechners, prüft sie und
+bindet Werte und Technik-Wahl (`BindeTechnik`, wie bei den Knoten). Je Instanz öffnet er eine **Verbindung über die Leitung** wie eine App — mit dem
+Token der Instanz, ohne App-Vertrag (befugt ist, was die Akteure des Tokens dürfen) —, darauf je rechnender Instanz einen Läufer und je annehmender die
+Annahme. Kein Cluster, kein Marten; dieselbe Komposition liefert die Tabellen (Funktionen, Übersetzungen). Ohne Instanzen auf seinem Rechner endet er
+gleich. Bricht die Verbindung ab, endet der Läufer, die Instanz verbindet neu und beginnt von vorn. Die Werkbank startet ihn mit ⟳ für jeden Rechner
+dieser Maschine, das Verhaltens-Netz neben dem ersten Host, Multinode als eigenen Container (`rechnerdienst-grpc1`).
 
-Hineingegeben wird auf **einem** Weg (`Client.Infrastructure/Quellen/Hineingabe.cs`), für den Läufer wie für die Annahme: die Kennung des Elements
-folgt aus Instanz, Quelle und Kennung der Meldung (`Kettenvertrag.Element`); die Übersetzungen, die der Parameter der App nennt, machen daraus die
-Nachrichten; ein Command an ein Aggregat geht mit der Id aus Kennung, Übersetzung und Stelle (Modus ohne Versionsprüfung, die Inbox dedupliziert), ein
-Command ohne Ziel mit der Id aus Kennung und Stelle an den Kopf (die Sitzung legt den offenen Eingang `cqrs_eingaenge` mit dieser Id an) — Ursache in der
-Spur ist das Element (`Kennung:0`), den Akteur stempelt die Sitzung aus dem Token. Die **Abgabe** (`Abgabe.cs`) wartet auf die Antwort mit der
-Korrelation des Commands (die `CommandQuittung` der Sitzung, eine Ablehnung, ein `CommandFailed`); bleibt sie aus, geht er mit derselben Id noch einmal.
-Kehrt die Hineingabe zurück, ist jede Nachricht des Elements durabel.
+Hineingegeben wird auf **einem** Weg (`Client.Infrastructure/Instanzen/Hineingabe.cs`), für den Läufer wie für die Annahme: die Kennung des Elements
+folgt aus Instanz und Kennung der Meldung (`Kettenvertrag.Element`); die Übersetzungen, die ihren Typ nehmen, machen daraus die Commands; ein Command an
+ein Aggregat geht mit der Id aus Kennung, Übersetzung und Stelle (Modus ohne Versionsprüfung, die Inbox dedupliziert), ein Command ohne Ziel mit der Id
+aus Kennung und Stelle an den Kopf (die Sitzung legt den offenen Eingang `cqrs_eingaenge` mit dieser Id an) — Ursache in der Spur ist das Element
+(`Kennung:0`), den Akteur stempelt die Sitzung aus dem Token. Die **Abgabe** (`Abgabe.cs`) wartet auf die Antwort mit der Korrelation des Commands (die
+`CommandQuittung` der Sitzung, eine Ablehnung, ein `CommandFailed`); bleibt sie aus, geht er mit derselben Id noch einmal. Kehrt die Hineingabe zurück,
+ist jede Nachricht des Elements durabel.
 
-Je lauschender Quelle einer Instanz lauscht ein **Läufer** (`Client.Infrastructure/Quellen/QuellLaeufer.cs`) im Rechnerdienst ihres Rechners. Er
-aktiviert die Quellart (`FunktionsAktivierung`, Konfig und Technik aus der Instanz) und gibt je Meldung über die Hineingabe hinein; erst nach der
+Je rechnender Instanz läuft ein **Läufer** (`Client.Infrastructure/Instanzen/Laeufer.cs`) im Rechnerdienst ihres Rechners. Er aktiviert die Funktion
+(`FunktionsAktivierung`, Konfig und Technik aus der Instanz), ruft ihr `Auf` ohne Nachricht und gibt je Meldung über die Hineingabe hinein; erst nach der
 Quittung nimmt er die nächste — einen Gegendruck darüber hinaus gibt es nicht, was im Backend wartet, hält der offene Eingang am Kopf, gerechnet wird
-nach den Strängen der Instanz. Endet `Lausche` oder wirft es (auch weil die Verbindung fehlt), beginnt er nach einer Pause mit einer frischen
-Aktivierung neu. Was die Quellart dann noch einmal meldet, trägt dieselbe Kennung: dieselben Ids, die Inbox des Ziels bzw. der offene Eingang verwirft
+nach den Strängen der Graph-Instanz. Endet das `Auf` oder wirft es (auch weil die Verbindung fehlt), beginnt er nach einer Pause mit einer frischen
+Aktivierung neu. Was die Funktion dann noch einmal meldet, trägt dieselbe Kennung: dieselben Ids, die Inbox des Ziels bzw. der offene Eingang verwirft
 die Wiederholung — solange sie die Id kennt (Inbox-Horizont, `InboxHorizontTage`, Standard 30 Tage); ein Command ohne Ziel, dessen Kette schon fertig
-ist, startet eine neue Kette, deren Commands an Aggregate die Inbox verwirft. Wer das nicht will, löst es in seiner Quellart (eine eigene
+ist, startet eine neue Kette, deren Commands an Aggregate die Inbox verwirft. Wer das nicht will, löst es in seiner Funktion (eine eigene
 Gesehen-Datei, nur Dateien jünger als x, verarbeitete Dateien verschieben). Meldungen stehen **nicht im Log**; der Dateiwächter **liest** nur (er legt
 nichts an, verschiebt und löscht nichts), ein Weckruf (Intervall, wahlweise ein Dateisystem-Ereignis) löst einen Scan aus, der Scan entscheidet.
 
 Eine **Annahme** hat keinen Läufer: der Rechnerdienst ihrer Instanz nimmt `POST /eingang/webhook/<Pfad>` auf dem **Port der Instanz** an
-(`Client.Infrastructure/Quellen/Annahmen.cs`, Endpunkt in `Rechnerdienst.cs`; auf einem Rechner mit Adresse `localhost` nur lokal):
+(`Client.Infrastructure/Instanzen/Annahmen.cs`, Endpunkt in `Rechnerdienst.cs`; auf einem Rechner mit Adresse `localhost` nur lokal):
 ```
 POST /eingang/webhook/lieferant          kennung: auftrag-4711          schluessel: <Geheimnis>          {"…": "…"}
 ```
-Keine Quelle unter dem Pfad auf diesem Port → 404; nennt die Quelle einen `Schluessel`, muss der Kopf `schluessel` ihn tragen (zeitkonstant
+Keine Instanz unter dem Pfad auf diesem Port → 404; nennt die Instanz einen `Schluessel`, muss der Kopf `schluessel` ihn tragen (zeitkonstant
 verglichen) → sonst 401; ohne Kopf `kennung` → 400 (aus ihr folgen alle Ids — ohne sie bekäme eine Wiederholung neue Ids und wirkte doppelt). Daraus
 ein `Aufruf(kennung, Körper)`, über die Hineingabe hineingegeben — **erst nach der Quittung 202** mit der Kennung und dem Element. Steht die Verbindung
 nicht oder scheitert es, heißt es 503 „später“: der Absender wiederholt mit derselben Kennung, es entstehen dieselben Ids, das Backend macht daraus eine
@@ -597,7 +611,7 @@ und Wirker in den Command-Envelope, das Ziel-Aggregat schreibt mit `wirker = dec
 - **Knoten eines Graphen:** Ursache = die Ursache seiner Kette (das Fakt, auf das der Client reagierte, der den Kopf speiste; bei einer Antwort das
   Event, das das Ziel entschied), Wirker am Command = der Knoten, `knoten:<Instanz>/<Knoten>` — die Spur zeigt so den Schritt der Kette. Der Akteur
   der Kette reist mit. Was zwischen Knoten fließt, steht nie im Log.
-- **Eingang aus einer Quelle:** ein Element hat keinen Log-Eintrag als Wurzel; seine Ursache ist die Kennung des Elements (aus Instanz, Quelle und
+- **Meldung einer Funktion ohne Eingang:** ein Element hat keinen Log-Eintrag als Wurzel; seine Ursache ist die Kennung des Elements (aus Instanz und
   Meldung, Version 0). Hineingegeben über die Leitung, schreibt der Akteur (Wirker `akteur:<A>`, vom Token gestempelt) wie bei jeder App.
 - **Uhr:** Ursache = das Frist-Event, Wirker `uhr` (ohne Karte).
 - **Akteur:** ein Command von draußen trägt `ueber = akteur:<Akteur>`; reagiert ein Client auf ein Event, nennt die Hülle es als `ursache`

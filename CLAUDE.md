@@ -22,8 +22,9 @@ Die Domänen im Repo (ImagePair, Datensatz, Training …) sind nur **Prüfling u
 4. **Keine Reflection.** Die Laufzeit nutzt generierte Tabellen/Kontexte; Werkzeuge (Codegen, Schema, Extractor) lesen über Roslyn.
 5. Der Fachcode bleibt rein: Cursor, Weckruf, Ordnung, Exactly-once, Sharding, Prozess-Maschinerie tauchen im Entwickler-Code nie auf.
 6. Persistent genau dann, wenn ein durabler Konsument abhängt. Verlierbares (Tick, Ablehnung, UI-Feedback, Kenntnis-Push an Clients) bleibt
-   auf dem schnellen Kanal. Was eine Quelle meldet, steht nicht im Log, und das Framework sichert für sie nichts: genau einmal kommt aus der
-   Kennung eines Elements, aus seinem Inhalt (`IMeldung`), nie aus seiner Stelle — meldet sie es erneut, entstehen dieselben Ids, das Backend verwirft es.
+   auf dem schnellen Kanal. Was eine Funktion ohne Eingang meldet, steht nicht im Log, und das Framework sichert für sie nichts: genau einmal kommt
+   aus der Kennung eines Elements, aus seinem Inhalt (`IMeldung`), nie aus seiner Stelle — meldet sie es erneut, entstehen dieselben Ids, das Backend
+   verwirft es.
 
 
 ## Werkbank-Leitsätze (Kurzform; das ausführliche Werkbank-Konzept liegt im Git-Verlauf, der Editor heute: docs/10 §10.9)
@@ -36,11 +37,12 @@ Die Domänen im Repo (ImagePair, Datensatz, Training …) sind nur **Prüfling u
 - **W5** Prüfen = Bauen (Analyzer, Generatoren, Boot-Guards). `DomainEditor/Grammatik.cs` ist nur Daten (⊕, `--grammatik`).
 - **W6** Keine Simulation: Durchspielen = echter Host in Umgebung `sim` gegen eine eigene, echte DB.
 - **W7** Umgebung = ein Ordner (`umgebungen/<name>/umgebung.json`, je Instanz eines Graphen `graphen/<instanz>.json`, je Instanz einer App
-  `apps/<instanz>.json`); Struktur ist Code, Auswahl und Werte sind Konfig. Orte: ein Pool von Rechnern (`Rechner`, Name → Adresse), das Backend eine Auswahl daraus; alles mit Ort nennt einen
+  `apps/<instanz>.json`, je Instanz einer Funktion ohne Eingang `funktionen/<instanz>.json`); Struktur ist Code, Auswahl und Werte sind Konfig. Orte: ein Pool von Rechnern (`Rechner`, Name → Adresse), das Backend eine Auswahl daraus; alles mit Ort nennt einen
   Rechner aus dem Pool, jeder Prozess kennt seinen (`CQRS_RECHNER`) — docs/06 §6.5.
-- **W8** Quellen = Quellarten (`IQuellart`, Katalog des Frameworks `Core/Katalog`: `Dateiwaechter`, `Taktgeber`, `Webhook`, oder eigene im Katalog), nie
-  Knoten eines Graphen; sie verwirklichen einen Akteur (Übersetzung der Akteur-Seite) und sind Quellen einer App (Parameter ihres Records), laufen
-  also mit deren Instanzen (Werte je Quelle in `apps/<instanz>.json`).
+- **W8** Was draußen geschieht, meldet eine **Funktion ohne Eingang** (ein `Auf` ohne Nachricht bzw. `IAnnahme`; Katalog des Frameworks
+  `Core/Katalog`: `Dateiwaechter`, `Taktgeber`, `Webhook`, oder eigene im Katalog), nie Knoten eines Graphen. Sie läuft als **Instanz auf einem
+  Rechner** mit ihrer Konfig (`funktionen/<instanz>.json`); eine gewöhnliche Übersetzung nach dem Typ macht aus ihrer Meldung den Command an das Ziel.
+  Den Begriff „Quelle“ gibt es nicht.
 - **W9** Spur: jeder Log-Eintrag trägt `ursache`, `wirker`, `ueber`, `stand`; der Wirker ist die Karten-Id.
 - **W10** Keine Reflection, auch nicht in Werkzeugen (= Inv. 4).
 - **W11** Allgemeines Framework: eine Primitive bleibt, wenn sie allgemein gebraucht wird — nicht, weil die Beispieldomäne sie nutzt. Je Absicht ein Weg.
@@ -86,18 +88,19 @@ Die Domänen im Repo (ImagePair, Datensatz, Training …) sind nur **Prüfling u
   der Kopf; Ids aus der Nachricht, aus der sie entstand (`Kettenvertrag`), Knoten und Stelle; ein scheiternder Knoten wird wiederholt, danach
   reicht „gescheitert“ zum Kopf (geparkt, `LaufGescheitert`). Laufzeit: Wurzel `funktionen` je Cluster-Knoten, Graph-Actor je Instanz (Halter und
   Kopf), Parent je Knoten, Kinder bis `Parallel`, Orte im Gossip-Zustand, Wege über den Bote.
-- **Quellen** sind Quellarten (`: IQuellart` mit `Lausche(CancellationToken)`, nie Knoten: `Dateiwaechter` → `DateiGefunden`, `Taktgeber` → `Takt`,
-  `Webhook` → `Aufruf`; Meldungen `IMeldung` mit `Kennung` aus dem Inhalt, kein Command, `Abstractions/Katalog.cs`). Eine Quellart **verwirklicht einen
-  Akteur**: eine Übersetzung der Akteur-Seite (`ITranslate<Meldung, Ziel>` in `<Wurzel>.Akteure/Uebersetzungen.cs`) macht aus der Meldung eine
-  Nachricht, die er darf. Sie ist eine **Quelle einer App** (`[Uebersetzt<U>] Quellart Name` im Record der App) und läuft mit jeder **App-Instanz**
-  (`apps/<instanz>.json`: App, Rechner, Port, Token, Start, je Quelle Werte; der Akteur ist der des Clients, der darf, was die Übersetzung gibt) im
-  **Rechnerdienst** ihres Rechners (`Host.Rechner --umgebung <u> --rechner <r>`, Laufzeit `Client.Infrastructure/Quellen/`): je Instanz eine
-  Verbindung über die Leitung mit ihrem Token, je Quelle ein Läufer, der hineingibt wie eine App (`Hineingabe`: Ids aus der Kennung, ein Command an ein
-  Aggregat bzw. ohne Ziel an den Kopf, `Abgabe` wartet auf die Quittung) — nichts im Log, kein gesicherter Zustand (eine Quellart nimmt kein
-  `IZustand<T>`, was sie gesehen hat, merkt sie sich selbst; nach einem Neustart meldet sie erneut, die Inbox verwirft es). Der `Webhook` lauscht nicht,
-  er ist eine **Annahme** (`: IAnnahme<Aufruf>`): der Rechnerdienst nimmt `POST /eingang/webhook/<Pfad>` auf dem Port der Instanz an (Kopf `kennung`
-  Pflicht, `schluessel` wenn die Quelle einen nennt), gibt über dieselbe `Hineingabe` hinein und antwortet 202 erst nach der Quittung; ihre Werte nennen
-  den `Pfad`. Der Host prüft die App-Instanzen beim Start, lässt sie aber nicht laufen. **Zustand** `IZustand<T>` (Funktionen) ist gesichert je Instanz und Knoten (`cqrs_zustaende`), nach beendeten Aufrufen mit deren Kennungen (nach einem Absturz zählt nichts doppelt).
+- **Funktionen ohne Eingang** (docs/04 §4.7): eine Klasse `: IFunktion` mit genau einem `IAsyncEnumerable<T> Auf(CancellationToken)` (mehrere
+  Meldungen als `OneOf`), nie Knoten: `Dateiwaechter` → `DateiGefunden`, `Taktgeber` → `Takt`, `Webhook` → `Aufruf`; Meldungen `IMeldung` mit
+  `Kennung` aus dem Inhalt, kein Command (`Abstractions/Katalog.cs`). Aus der Meldung macht eine **gewöhnliche Übersetzung** nach dem Typ
+  (`<Wurzel>.Uebersetzungen/<Bereich>`, in den Kopf eines Katalog-Graphen: Bereich = Name des Katalogs) den Command an ein Aggregat oder einen Kopf.
+  Sie läuft als **Instanz** (`funktionen/<instanz>.json`: Funktion, Rechner, Token, wahlweise Technik und Port, flach die Werte ihrer Konfig;
+  beliebig viele je Funktion) im **Rechnerdienst** ihres Rechners (`Host.Rechner --umgebung <u> --rechner <r>`, Laufzeit
+  `Client.Infrastructure/Instanzen/`): je Instanz eine Verbindung über die Leitung mit ihrem Token (der Akteur ist der erste des Tokens, der darf, was
+  die Übersetzungen machen), ein Läufer, der hineingibt wie eine App (`Hineingabe`: Ids aus der Kennung, ein Command an ein Aggregat bzw. ohne Ziel an
+  den Kopf, `Abgabe` wartet auf die Quittung) — nichts im Log, kein gesicherter Zustand (kein `IZustand<T>`; was sie gesehen hat, merkt sie sich
+  selbst; nach einem Neustart meldet sie erneut, die Inbox verwirft es). Der `Webhook` rechnet nicht, er ist eine **Annahme**
+  (`: IFunktion, IAnnahme<Aufruf>`): der Rechnerdienst nimmt `POST /eingang/webhook/<Pfad>` auf dem Port der Instanz an (Kopf `kennung` Pflicht,
+  `schluessel` wenn die Instanz einen nennt), gibt über dieselbe `Hineingabe` hinein und antwortet 202 erst nach der Quittung; ihre Werte nennen den
+  `Pfad`. Der Host prüft die Instanzen beim Start (`FunktionsInstanzen.Aus`), lässt sie aber nicht laufen. **Zustand** `IZustand<T>` (Funktionen) ist gesichert je Instanz und Knoten (`cqrs_zustaende`), nach beendeten Aufrufen mit deren Kennungen (nach einem Absturz zählt nichts doppelt).
 - **Eingang am Kopf:** ein Command ohne Ziel eines Clients steht nicht im Log; je Instanz, deren Graph ihn am Kopf nimmt, ein offener Eingang
   `cqrs_eingaenge` (`SitzungsActor.AnKopfAsync`), der Zusteller bringt ihn hin. Nennt der Command ein Fakt als `ursache` (`Stream:Version`), ist
   es die Herkunft des Eingangs: die Kette und ihre Commands tragen das Fakt als Ursache.
@@ -140,7 +143,7 @@ Die Domänen im Repo (ImagePair, Datensatz, Training …) sind nur **Prüfling u
 |---|---|
 | Verträge, Marker, geteilte Regeln (eine Quelle) | `Abstractions/` (z. B. `Akteur.cs`, `Funktion.cs`, `Graph.cs`, `Katalog.cs`, `Zustand.cs`, `Funktionsvertrag.cs`, `Projektstruktur.cs`, `Spur/WirkerId.cs`, `Spur/SpurWeg.cs`, `StoreZugriff.cs`, `Umgebung/UmgebungKonfig.cs`) |
 | Laufzeit (Framework) | `Infrastructure/` (Projections, Wecken, Verteilen, Funktionen — Graph-Actor, Parent, Kette —, Eingaenge, Uhr, Umgebung, Einblick, Eingang, Akteure); referenziert keine Domäne, liest sie über `Komposition/Anwendung.cs` (`IAnwendung`) |
-| Quellarten des Frameworks, Rechnerdienst, Store-Treiber | `Core/Katalog/` (`Dateiwaechter`, `Taktgeber`, `Webhook`), `Infrastructure/Quellen/Eingaenge.cs` (der geprüfte Plan je App-Instanz), `Client.Infrastructure/Quellen/` (`Rechnerdienst`, `QuellLaeufer`, `Hineingabe`, `Abgabe`, `Annahmen`), `Core/` (`MartenStore`, `DateiZiel`) |
+| Funktionen ohne Eingang des Frameworks, Rechnerdienst, Store-Treiber | `Core/Katalog/` (`Dateiwaechter`, `Taktgeber`, `Webhook`), `Infrastructure/Funktionen/FunktionsInstanzen.cs` (der geprüfte Plan je Instanz), `Client.Infrastructure/Instanzen/` (`Rechnerdienst`, `Laeufer`, `Hineingabe`, `Abgabe`, `Annahmen`), `Core/` (`MartenStore`, `DateiZiel`) |
 | Leitung | `Cqrs.Leitung/cqrs.proto` (Framework: Dienst, Hüllen, `Nutzlast`); je Anwendung `<Wurzel>.Leitung` (Domänen-DTOs + `GeneratedNutzlast`) |
 | Komposition | `<Wurzel>.Laufzeit` (hier `Domain.Laufzeit`): Laufzeit-Generate, `GeneratedAnwendung`, `AddCqrs(args)` der Hosts |
 | Generatoren und Analyzer | `*.SourceGeneration/`; Codegen vor dem Build (Proto, STJ-Kontexte, Python-Basen): `Cqrs.Codegen` über das Target in `Domain.Leitung` |
@@ -150,7 +153,7 @@ Die Domänen im Repo (ImagePair, Datensatz, Training …) sind nur **Prüfling u
 | Hosts | `Host.Grpc` (`AddCqrs(args)` der Komposition + `LaufeAsync`), `Host.Blazor` (die App `ArbeitsplatzApp`) — beide mit `--umgebung <name>`, Host.Blazor dazu `--app <instanz>` (ohne: die einzige Instanz seiner App); `Host.Rechner` (der Rechnerdienst, `--umgebung` und `--rechner`); `Host.Pruefdomaene` (Messung S5) |
 | Beispieldomäne (Prüfling) | `Domain*`, `Domain.Uebersetzungen`, `Domain.Akteure`, `Domain.Client.*`, Kataloge `Bildvorschau.Katalog`, `Bildverarbeitung.Katalog` |
 | Prüfdomäne (zweite Anwendung, Framework-Tests) | `Pruefdomaene`, `Pruefdomaene.Projections`, `Pruefdomaene.Uebersetzungen`, `Pruefwerk.Katalog`, `Pruefdomaene.Akteure`, `Pruefdomaene.Laufzeit`, `Pruefdomaene.Integration.Tests` |
-| Umgebungen | `umgebungen/<name>/umgebung.json`, `umgebungen/<name>/graphen/<instanz>.json` und `umgebungen/<name>/apps/<instanz>.json` |
+| Umgebungen | `umgebungen/<name>/umgebung.json`, `umgebungen/<name>/graphen/<instanz>.json`, `umgebungen/<name>/apps/<instanz>.json` und `umgebungen/<name>/funktionen/<instanz>.json` |
 | Vermessung (E2E-Treiber, Ablage) | `Cqrs.Vermessung`, `scripts/vermessung-*.sh`, `vermessung/ergebnisse/` |
 
 ## Konventionen
@@ -174,8 +177,8 @@ Die Domänen im Repo (ImagePair, Datensatz, Training …) sind nur **Prüfling u
 - **Akteur und Client** nicht vermischen (`docs/konzept-akteure.md`): Akteur = `IDarf` für das, was er selbst hineingibt, und `IHoert` für das,
   was zu ihm kommt (Events und Hinweise), in `Akteure.cs`; Client = Record in `Clients.cs`, der nur nennt, wen er verkörpert (`IVerkoerpert<A>`) —
   über seine Leitung gehen genau `IDarf` und `IHoert` seiner Akteure, kein eigenes Wort dafür; wirksam = verkörperte Akteure ∩ Token. Umgesetzt wird
-  ein Client von **Apps** (`record X([Uebersetzt<U>] Quellart Name, …) : IApp<Client>` in `Apps.cs`): je Nachricht entweder die App selbst oder eine
-  Quelle (Parameter); ihr Vertrag ist der Handshake-Name und Hash an der Leitung (`GeneratedAppVertraege`), ohne die Ziele ihrer Quellen (CQRS125/126);
+  ein Client von **Apps** (`record X : IApp<Client>` in `Apps.cs`, ohne Parameter, CQRS125): die App setzt alles um, was ihr Client sendet; ihr
+  Vertrag ist der Handshake-Name und Hash an der Leitung (`GeneratedAppVertraege`);
   C#-Code per `[assembly: IstApp<ArbeitsplatzApp>]`, Python per `<App>Basis`.
 - **Graph statt Klebecode:** die Kanten stehen als `[Von(nameof(…))]` am nehmenden Knoten (kein Builder, keine Liste, keine Generics als
   Verdrahtung); passt ein Typ nicht, ist der Adapter eine eigene kleine Funktion. Technik ist, was der Konstruktor einer Funktion nimmt und weder Konfig-Record noch `ILogger<T>` noch `IZustand<T>` ist
@@ -219,7 +222,7 @@ Die Domänen im Repo (ImagePair, Datensatz, Training …) sind nur **Prüfling u
 - Werkbank-Abnahme (echte Werkbank auf einer Kopie, eigene Sim-DB, sequentiell, nach `dotnet build`):
   `dotnet test Werkbank.Abnahme.Tests/Werkbank.Abnahme.Tests.csproj`
 - Werkbank: `dotnet run --project Werkbank` → http://localhost:5178/editor/ (in `.claude/launch.json` als „Werkbank“). ⟳ baut und startet den echten
-  Host in der gewählten Umgebung; die Fläche in sieben Spalten (mit Übersetzungen), Graph, Aggregat und Store von innen (docs/10 §10.9).
+  Host in der gewählten Umgebung; die Fläche in acht Spalten (Rechner mit ihren Instanzen, Clients, …, Übersetzungen), Graph, Aggregat und Store von innen (docs/10 §10.9).
 - Hosts: `dotnet run --project Host.Grpc -- --umgebung sim-main` bzw. `Host.Blazor -- --umgebung sim-main --app arbeitsplatz`, der Rechnerdienst
   `Host.Rechner -- --umgebung sim-main --rechner localhost` (⟳ der Werkbank startet ihn mit) (Sim-DB `cqrs_sim_<branch>` über `CQRS_BRANCH`).
 - Multi-Node (3 Nodes + Consul): `docker compose -f deploy-multinode/docker-compose.yml up -d --build` (`docs/06-transport-multinode-betrieb.md`).
@@ -237,9 +240,9 @@ Die Domänen im Repo (ImagePair, Datensatz, Training …) sind nur **Prüfling u
 |---|---|
 | Wie schreibe ich X? Grammatik, Regeln, Entscheidungen | `docs/10-entwickler-api.md` |
 | Was ist heute garantiert (Wirkung, Ordnung, Zustellung)? | `docs/11-garantien.md` |
-| Wie funktioniert es heute? | `docs/03` (Schreibseite), `docs/04` (Konsum, Funktionen und Graphen, Quellen, Uhr), `docs/05` (Generatoren), `docs/06` (Transport) |
+| Wie funktioniert es heute? | `docs/03` (Schreibseite), `docs/04` (Konsum, Funktionen und Graphen, Funktionen ohne Eingang, Uhr), `docs/05` (Generatoren), `docs/06` (Transport) |
 | Akteure, Clients, Reaktionen | `docs/konzept-akteure.md`, `docs/08` (Blazor), `docs/09` (Python) |
 | Offen, Schulden | `docs/13-reifegrad-schulden-bewertung.md` §13.0 |
 | Tests, Zahlen, Messwerte | `docs/12-tests-und-vermessung.md` |
 
-Gelöschte Dokumente (Werkbank-Konzept, Editor- und LLM-Konzepte samt „Funktionen im Editor“, die Pläne Pub/Sub-Neustrukturierung, Commands und Funktionsgraphen, Ausdrückliche Kanten in Graphen, Graphen ohne Lauf-Steuerung, Eine Instanz läuft auf ihrem Rechner, Katalog und Graphen, Ohne Pipeline, Clients und Quellen sowie Rechner und Apps) liegen im Git-Verlauf.
+Gelöschte Dokumente (Werkbank-Konzept, Editor- und LLM-Konzepte samt „Funktionen im Editor“, die Pläne Pub/Sub-Neustrukturierung, Commands und Funktionsgraphen, Ausdrückliche Kanten in Graphen, Graphen ohne Lauf-Steuerung, Eine Instanz läuft auf ihrem Rechner, Katalog und Graphen, Ohne Pipeline, Clients und Quellen, Rechner und Apps sowie Ohne Quellen) liegen im Git-Verlauf.

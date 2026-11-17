@@ -126,10 +126,10 @@ public static class ParitaetsPruefung
             $"Soll aus dem Code: {soll.Aggregate.Count} Aggregate ({soll.Aggregate.Values.Sum(a => a.Decide.Count)} Decide, " +
             $"{soll.Aggregate.Values.Sum(a => a.Apply.Count)} Apply), {soll.Commands.Count} Commands, {soll.Events.Count} Events, " +
             $"{soll.Ablehnungen.Count} Ablehnungen, {soll.ValueObjects.Count} VOs, {soll.Konfigs.Count} Konfigs, {soll.Stores.Count} Stores, {soll.Enums.Count} Enums, " +
-            $"{soll.Funktionen.Count} Funktionen, {soll.Quellarten.Count} Quellarten, {soll.Meldungen.Count} Meldungen, {soll.Queries.Count} Queries, {soll.Responses.Count} Responses, " +
+            $"{soll.Funktionen.Count} Funktionen, {soll.OhneEingang.Count} Funktionen ohne Eingang, {soll.Meldungen.Count} Meldungen, {soll.Queries.Count} Queries, {soll.Responses.Count} Responses, " +
             $"{soll.ReadModels.Count} ReadModels, {soll.Projektionen.Count} Projektionen, {soll.Readers.Count} Reader, " +
             $"{soll.Akteure.Count} Akteure ({soll.AkteurRechte.Values.Sum(x => x.Count)} Befugnisse), "
-            + $"{soll.Clients.Count} Clients ({soll.Clients.Values.Sum(x => x.Count)} verkörperte Akteure), {soll.Apps.Count} Apps ({soll.Apps.Values.Sum(x => x.Count - 1)} Quellen), {soll.Graphen.Count} Graphen ({soll.Graphen.Values.Sum(x => x.Count)} Knoten)."));
+            + $"{soll.Clients.Count} Clients ({soll.Clients.Values.Sum(x => x.Count)} verkörperte Akteure), {soll.Apps.Count} Apps, {soll.Graphen.Count} Graphen ({soll.Graphen.Values.Sum(x => x.Count)} Knoten)."));
 
         // Ist = die Karten der Server-Kartenliste (Sicht) — je Art „Namespace.Name" ihres Bausteins.
         static string Voll(SichtKarte k) => $"{(string?)k.Ref["namespace"]}.{(string?)k.Ref["name"]}";
@@ -143,7 +143,7 @@ public static class ParitaetsPruefung
         Vergleiche("Ablehnung", soll.Ablehnungen, BoardRecords(RecordArt.Rejection), befunde);
         Vergleiche("Value Object", soll.ValueObjects, BoardRecords(RecordArt.ValueObject), befunde);
         Vergleiche("Funktion", soll.Funktionen, BoardListe("bausteinfunktion"), befunde);
-        Vergleiche("Quellart", soll.Quellarten, BoardListe("quellart"), befunde);
+        Vergleiche("Funktion ohne Eingang", soll.OhneEingang, BoardListe("ohneEingang"), befunde);
         Vergleiche("Meldung", soll.Meldungen, BoardRecords(RecordArt.Meldung), befunde);
         Vergleiche("Konfiguration", soll.Konfigs, BoardRecords("konfig"), befunde);
         Vergleiche("Store", soll.Stores, BoardListe("store"), befunde);
@@ -176,15 +176,13 @@ public static class ParitaetsPruefung
             var istRand = (c["verkoerpert"]?.AsArray() ?? new JsonArray()).Select(x => $"{full}|A:{(string?)x}").ToHashSet(StringComparer.Ordinal);
             Vergleiche($"Client ({k.Name})", sollRand.Select(x => $"{full}|{x}").ToHashSet(StringComparer.Ordinal), istRand, befunde);
         }
-        // Apps (docs/10 E18): je App-Record eine Karte, ihr Client und ihre Quellen = die Parameter des Records.
+        // Apps (docs/10 E18): je App-Record eine Karte und ihr Client.
         Vergleiche("App", soll.Apps.Keys.ToHashSet(StringComparer.Ordinal), BoardListe("app"), befunde);
         foreach (var k in Arten("app"))
         {
             var full = Voll(k);
             if (!soll.Apps.TryGetValue(full, out var sollRand)) continue;
             var istRand = new HashSet<string>(StringComparer.Ordinal) { $"{full}|C:{(string?)k.Ref["client"]}" };
-            foreach (var q in (k.Ref["quellen"]?.AsArray() ?? new JsonArray()).OfType<JsonObject>())
-                istRand.Add($"{full}|Q:{(string?)q["name"]}:{(string?)q["quellart"]}:" + string.Join(",", (q["uebersetzungen"]?.AsArray() ?? new JsonArray()).Select(x => (string?)x)));
             Vergleiche($"App ({k.Name})", sollRand.Select(x => $"{full}|{x}").ToHashSet(StringComparer.Ordinal), istRand, befunde);
         }
         // Graphen (docs/04 §4.4): je Graph-Record eine Karte, ihre Knoten = die Parameter des Records, mit [Kopf] und [Von(…)].
@@ -255,14 +253,14 @@ public static class ParitaetsPruefung
     {
         public HashSet<string> Commands = new(), Events = new(), Ablehnungen = new(), ValueObjects = new(),
             Queries = new(), Responses = new(), Enums = new(), ReadModels = new(), Readers = new(),
-            Projektionen = new(), Konfigs = new(), Stores = new(), Akteure = new(), Funktionen = new(), Quellarten = new(), Meldungen = new();
+            Projektionen = new(), Konfigs = new(), Stores = new(), Akteure = new(), Funktionen = new(), OhneEingang = new(), Meldungen = new();
         /// <summary>Akteur → seine IDarf-Ziele (einfache Namen) — aus der Basisliste, unabhängig vom DomainExtractor.</summary>
         public Dictionary<string, HashSet<string>> AkteurRechte = new(StringComparer.Ordinal);
         /// <summary>Akteur → was er hört (IHoert-Ziele, einfache Namen) — aus der Basisliste.</summary>
         public Dictionary<string, HashSet<string>> AkteurHoert = new(StringComparer.Ordinal);
         /// <summary>Client (Record mit IClient) → wen er verkörpert („A:Akteur“) — aus der Basisliste.</summary>
         public Dictionary<string, HashSet<string>> Clients = new(StringComparer.Ordinal);
-        /// <summary>Je App ihr Client (<c>C:Client</c>) und je Quelle <c>Q:Name:Quellart:U1,U2</c> — wie geschrieben.</summary>
+        /// <summary>Je App ihr Client (<c>C:Client</c>) — wie geschrieben.</summary>
         public Dictionary<string, HashSet<string>> Apps = new(StringComparer.Ordinal);
         /// <summary>Graph (Record mit IGraph) → seine Knoten „Name:Typ“ (Parameter des Records, Typ wie geschrieben).</summary>
         public Dictionary<string, HashSet<string>> Graphen = new(StringComparer.Ordinal);
@@ -322,7 +320,7 @@ public static class ParitaetsPruefung
                             if (t.TypeKind == TypeKind.Interface) continue;   // eine Klasse zählt unten weiter (Konfig im Konstruktor)
                         }
                         // Funktion ohne Eingang: ein eigener Baustein, nie ein Knoten.
-                        if (t.ContainingType == null && Infrastructure.SourceGeneration.Funktionsform.IstOhneEingang(t)) inv.Quellarten.Add(full);
+                        if (t.ContainingType == null && Infrastructure.SourceGeneration.Funktionsform.IstOhneEingang(t)) inv.OhneEingang.Add(full);
                         // Client (Record mit IClient): wen er verkörpert, aus der Basisliste (direkt).
                         if (iClient != null && t.ContainingType == null && Sym.Implements(t, iClient))
                         {
@@ -330,15 +328,10 @@ public static class ParitaetsPruefung
                                 .Select(b => "A:" + b.TypeArguments[0].Name).ToHashSet(StringComparer.Ordinal);
                             continue;
                         }
-                        // App (Record mit IApp<Client>): ihr Client und je Parameter eine Quelle (Quellart, [Uebersetzt<U>]).
+                        // App (Record mit IApp<Client>, ohne Parameter): ihr Client.
                         if (t.ContainingType == null && Infrastructure.SourceGeneration.Clientvertragslesart.ClientDerApp(t) is { } appClient)
                         {
-                            var rand = new HashSet<string>(StringComparer.Ordinal) { "C:" + appClient.Name };
-                            foreach (var p in (decl as RecordDeclarationSyntax)?.ParameterList?.Parameters ?? default)
-                                rand.Add($"Q:{p.Identifier.Text}:{p.Type}:" + string.Join(",", p.AttributeLists.SelectMany(l => l.Attributes)
-                                    .Select(a => a.Name.ToString()).Where(n => n.StartsWith("Uebersetzt<", StringComparison.Ordinal))
-                                    .Select(n => n["Uebersetzt<".Length..^1])));
-                            inv.Apps[full] = rand;
+                            inv.Apps[full] = new HashSet<string>(StringComparer.Ordinal) { "C:" + appClient.Name };
                             continue;
                         }
                         // Graph (Record mit IGraph): seine Knoten = die Parameter des Records (Name und Typ wie geschrieben, [Kopf], [Von(…)]).

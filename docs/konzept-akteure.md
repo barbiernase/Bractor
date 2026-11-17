@@ -1,6 +1,6 @@
 # Akteure und Clients
 
-> Stand 2026-11-07, gegen den Code geprüft.
+> Stand 2026-11-14, gegen den Code geprüft.
 >
 > Referenz für *wer* etwas hineingibt und was zu ihm kommt (Akteur) und *welche Software es über welche Leitung tut* (Client), dazu die Laufzeit
 > der Clients (§5: Sitzung, Verteiler, Antworten, Lesen, Reaktionen). Die Grammatik steht in [10](10-entwickler-api.md) §10.3.6, die Garantien in
@@ -59,16 +59,16 @@ public sealed record Inspekteur     : IAkteur, IDarf<LabelBildPaar>, IDarf<Marki
   Antwort hört kein Akteur (CQRS058). Hören ist deklariert, nicht abgeleitet: gepusht wird nur, was ein Akteur hört.
 - Was ein Graph oder eine Frist aus einem Eingang erzeugt, wird **nicht** deklariert — es trägt den Akteur der Kette (§2.3). Ein Command, den
   niemand per `IDarf` darf, kommt am Tor nie durch („nie von der GUI“ ist damit ein Typ-Fakt).
-- **Verwirklichung:** womit ein Akteur seine Nachrichten tatsächlich erzeugt — eine App gegen seinen generierten Vertrag, oder eine **Quellart**
-  (Dateiwächter, Taktgeber, Webhook, eine eigene): eine Übersetzung der Akteur-Seite in `Domain.Akteure/Uebersetzungen.cs` macht aus ihrer Meldung
-  eine Nachricht, die er darf (`DateiGefunden_LiesBild_1` für `KameraSystem : IDarf<LiesBild>`). Welche Quellarten ihn verwirklichen können, folgt
-  aus diesen Übersetzungen; welche laufen, sagen die Quellen der Apps und deren Instanzen ([04](04-konsum-und-prozess-maschine.md) §4.7; Apps hier §4.7).
+- **Wer für ihn hineingibt:** eine App gegen seinen generierten Vertrag (§4.7), oder die **Instanz einer Funktion ohne Eingang** (Dateiwächter,
+  Taktgeber, Webhook, eine eigene), deren Token ihn nennt: eine gewöhnliche Übersetzung nach dem Typ macht aus ihrer Meldung eine Nachricht, die er
+  darf (`DateiGefunden_LiesBild_1` für `KameraSystem : IDarf<LiesBild>`; [04](04-konsum-und-prozess-maschine.md) §4.7). Der Akteur der Instanz ist der
+  erste des Tokens, der alles darf, was ihre Übersetzungen machen; einen Client braucht sie nicht.
 
 ### 2.2 Katalog der Beispieldomäne (`Domain.Akteure/Akteure.cs`)
 
 | Akteur | gibt selbst hinein (`IDarf`) | hört (`IHoert`: Reaktion oder Kenntnis) |
 |---|---|---|
-| KameraSystem | `LiesBild` (den Kopf der Bildaufbereitung; verwirklicht durch Dateiwächter) | – |
+| KameraSystem | `LiesBild` (den Kopf der Bildaufbereitung; über die Instanzen eines Dateiwächters) | – |
 | TrainingsSystem | `MeldeTrainingBegonnen`, `MeldeFortschritt`, `MeldeTrainingAbgeschlossen`, `MeldeTrainingGescheitert`, `HoleDatensatzSamples`, `HoleTrainingslauf` | `TrainingAngefordert` (Reaktion: das Training) |
 | Datensatzpfleger | `NimmRangeAuf`, `SchliesseEinfrierenAb`, `SucheImagePairs`, `GetImagePair` | `RangeAngefordert`, `EinfrierenAngefordert` (Reaktion: auflösen bzw. abschließen) |
 | Klassifizierer | `KlassifiziereBildPaarDurchKi`, `KlassifiziereEinzelBildDurchKi`, `HoleAktivesModell` | `ImagePairKomplett` (Reaktion: das Urteil), `BildVerfuegbar`, `ModellAktiviert` |
@@ -89,7 +89,7 @@ Fehlmenge ↦ `Unterschritten` …) — verkörpert vom Client `ReaktionsWorker`
 | Fall | Akteur | Beispiel |
 |---|---|---|
 | 1. kommt durchs **Tor** (Client, JSON-Eingang) | der Akteur der Sitzung, der `IDarf<T>` hat; verkörpert sie mehrere, der erste, der ihn darf (`AkteurRechte.AkteurFuer`) | `FriereEin` vom Arbeitsplatz → KIOperator |
-| 2. gibt ein **Graph** oder die **Uhr** in einer Kette aus | der Akteur des Auslösers, geerbt (beim Eingang aus einer Quelle der Akteur des Eingangs) | `ReservierePosten` trägt die Sachbearbeitung, die `AuftragAbzuwickeln` gab; `NimmBildAuf` trägt das KameraSystem, dessen Dateiwächter die Datei fand |
+| 2. gibt ein **Graph** oder die **Uhr** in einer Kette aus | der Akteur des Auslösers, geerbt (bei der Meldung einer Funktion ohne Eingang der Akteur ihrer Instanz) | `ReservierePosten` trägt die Sachbearbeitung, die `AuftragAbzuwickeln` gab; `NimmBildAuf` trägt das KameraSystem, dessen Dateiwächter die Datei fand |
 | 3. kommt **ohne Kette** (Command ohne Akteur der Kette) | **der eine** Akteur mit `IDarf<T>` (`AkteurHerkunft.EindeutigerHalter`); dürfen ihn mehrere oder keiner: kein Akteur (`system`) | – |
 
 Jede Kette beginnt bei einem Akteur (Fall 1 oder 3) und trägt ihn weiter (Fall 2). Statisch hat eine Nachricht eine Akteur-*Menge* (Fixpunkt über
@@ -136,14 +136,12 @@ public sealed record TrainingsWorker      : IClient, IVerkoerpert<TrainingsSyste
 public sealed record ReaktionsWorker      : IClient, IVerkoerpert<Datensatzpfleger>, IVerkoerpert<Teilmelder>;
 public sealed record Arbeitsplatz         : IClient, IVerkoerpert<Inspekteur>, IVerkoerpert<Produktpruefer>, IVerkoerpert<KIOperator>,
                                                      IVerkoerpert<Modellfreigeber>;
-public sealed record Linienrechner        : IClient, IVerkoerpert<KameraSystem>;   // ohne Leitung: Eingänge aus Quellen
 ```
 
 - Ein Client ist das Konzept, das Akteure verkörpert; umgesetzt wird er von **Apps** (§4.7) — über **eine Leitung** (eine Verbindung, eine
-  Sitzung) und/oder über **Quellen** der App (Parameter ihres Records), die mit jeder Instanz der App im Rechnerdienst ihres Rechners laufen. Wo eine App läuft, sagt
-  je Instanz eine Datei der Umgebung (`apps/<instanz>.json`: Rechner, Port, Token, je Quelle Werte; drei Verzeichnisse = drei Instanzen). Er kann
-  mehrere Akteure verkörpern, und ein Akteur kann über mehrere Clients laufen (n:m). Das Token der Instanz begrenzt auch, für welchen Akteur ihre
-  Quellen hineingeben.
+  Sitzung). Wo eine App läuft, sagt je Instanz eine Datei der Umgebung (`apps/<instanz>.json`: Rechner, Port, Token, Start). Er kann mehrere Akteure
+  verkörpern, und ein Akteur kann über mehrere Clients laufen (n:m). Was ohne Software hineinkommt (eine Datei, ein Takt, ein Webhook), braucht keinen
+  Client: das gibt die Instanz einer Funktion ohne Eingang mit ihrem Token hinein ([04](04-konsum-und-prozess-maschine.md) §4.7).
 - Der Client ist ein Record und **nennt nur**, wen er verkörpert (`IVerkoerpert<A>`, nur konkrete Akteure); eigene Member, eigene Befugnisse oder
   ein eigenes Hören gibt es nicht (CQRS063, CQRS064). Gelesen wird er an einer Stelle (`Infrastructure.SourceGeneration/Clientvertragslesart.cs`).
 - Handshake-Name = Name des Records (`Clientvertragsregeln.ClientName`); Akteur- und Client-Namen sind zusammen eindeutig (CQRS059).
@@ -175,7 +173,6 @@ geht über die Leitung; client-interne Typen stehen nie bei einem Akteur.
 | `KlassifikationsWorker` (`classifier.py`, `run_stub.py`) | Klassifizierer | `ImagePairKomplett` | `KlassifiziereBildPaarDurchKi`, `KlassifiziereEinzelBildDurchKi` / `HoleAktivesModell` | `BildVerfuegbar`, `ModellAktiviert` |
 | `TrainingsWorker` (`training_worker.py`, `run_train_stub.py`) | TrainingsSystem | `TrainingAngefordert` | die `Melde…`-Commands / `HoleDatensatzSamples`, `HoleTrainingslauf` | – |
 | `ReaktionsWorker` (`Domain.Client.Worker`, .NET) | Datensatzpfleger, Teilmelder | `RangeAngefordert`, `EinfrierenAngefordert`, `TeilauftragAbgeschlossen` | `NimmRangeAuf`, `SchliesseEinfrierenAb`, `MeldeTeilFertig` / `SucheImagePairs`, `GetImagePair` | – |
-| `Linienrechner` (Eingänge: Dateiwächter je Linie) | KameraSystem | – | `LiesBild` (aus `DateiGefunden`) | – |
 | `Arbeitsplatz` (Blazor) | Inspekteur, KIOperator, Modellfreigeber, Produktpruefer | – | alle Commands und Queries der vier Akteure | was die vier hören |
 
 Ein Ketten-Command, den nur ein Graph ausgibt, steht bei keinem Akteur (Prüfdomäne: `ReservierePosten` aus der Auftragsabwicklung); die
@@ -197,19 +194,19 @@ Mehrfach-Auswahl beim Kuratieren schickt je Paar `NimmPaarAuf`.
 
 ### 4.7 Apps: die Software eines Clients
 
-Ein Client ist der Begriff; umgesetzt wird er von **Apps** (`Domain.Akteure/Apps.cs`): `record X(…) : IApp<Client>`. Jeder Parameter ist eine
-**Quelle** — eine Quellart mit `[Uebersetzt<U>]`, U eine Übersetzung der Akteur-Seite aus ihrer Meldung in einen Command, den ein Akteur des Clients
-darf (CQRS125/126). Je Nachricht setzt entweder die App selbst sie um oder eine Quelle; der **Vertrag der App** ist der ihres Clients ohne die Ziele
-ihrer Quellen (`Clientvertragslesart.LiesApp`, Hash wie beim Client aus `ClientKanon` mit dem Namen der App). Gegen ihn wird verbindlich entwickelt:
-am Handshake nennt sich die App (`GeneratedAppVertraege`), der Server prüft Hash und Akteure ihres Clients ∩ Token. Beispieldomäne: `ArbeitsplatzApp`
-(Blazor), `KlassifikationsApp` und `TrainingsApp` (Python), `ReaktionsApp` (.NET-Worker), `KameraApp` (nur eine Quelle: der Dateiwächter).
+Ein Client ist der Begriff; umgesetzt wird er von **Apps** (`Domain.Akteure/Apps.cs`): `record X : IApp<Client>`, ohne Parameter (CQRS125). Die
+App setzt alles um, was ihr Client sendet und hört; der **Vertrag der App** ist der ihres Clients (`Clientvertragslesart.LiesApp`, Hash wie beim
+Client aus `ClientKanon` mit dem Namen der App). Gegen ihn wird verbindlich entwickelt: am Handshake nennt sich die App (`GeneratedAppVertraege`), der
+Server prüft Hash und Akteure ihres Clients ∩ Token. Beispieldomäne: `ArbeitsplatzApp` (Blazor), `KlassifikationsApp` und `TrainingsApp` (Python),
+`ReaktionsApp` (.NET-Worker). Was ohne Software hineinkommt, ist keine App, sondern die Instanz einer Funktion ohne Eingang
+([04](04-konsum-und-prozess-maschine.md) §4.7).
 
 Wo eine App läuft, ist Konfig: je **App-Instanz** eine Datei der Umgebung (`umgebungen/<name>/apps/<instanz>.json`, `AppInstanzKonfig`, docs/06
-§6.5) — App, Rechner aus dem Pool, Port, Token, wie die Werkbank sie startet, Dateien und je Quelle ihre Werte. Eine App läuft beliebig oft (zwei
-Linien-PCs = zwei Instanzen der `KameraApp`), ein Rechner trägt mehrere Apps auf verschiedenen Ports; ein Prozess weiß über `--app <instanz>` bzw.
-`CQRS_APP`, welche Instanz er ist. Der Start prüft jede Instanz (`Eingaenge.Aus`): die App gibt es, die Werte nennen nur ihre Quellen, das Token nennt
-einen Akteur ihres Clients; je Quelle gibt der Akteur des Clients (unter denen des Tokens) hinein, der darf, was die Übersetzung gibt. Auf der Fläche
-der Werkbank steht jede Instanz auf der Karte ihres Rechners (Spalte Rechner), mit Kanten zum Client und von ihren Quellen zum Akteur (docs/10 §10.9).
+§6.5) — App, Rechner aus dem Pool, Port, Token, wie die Werkbank sie startet, Dateien. Eine App läuft beliebig oft (zwei Arbeitsplätze = zwei
+Instanzen der `ArbeitsplatzApp`), ein Rechner trägt mehrere Apps auf verschiedenen Ports; ein Prozess weiß über `--app <instanz>` bzw. `CQRS_APP`,
+welche Instanz er ist. Der Start prüft jede Instanz: die App gibt es, das Token nennt einen Akteur ihres Clients, Rechner und Port passen
+(`Rechnerregeln`). Auf der Fläche der Werkbank steht jede Instanz auf der Karte ihres Rechners (Spalte Rechner), mit einer Kante zum Client (docs/10
+§10.9).
 
 ---
 
@@ -219,7 +216,7 @@ der Werkbank steht jede Instanz auf der Karte ihres Rechners (Spalte Rechner), m
 
 - Der Akteur reist als Event-Header **`akteur`** (`ImAuftrag.Header`): `MartenEventBatchWriter` schreibt ihn, `MartenEventStore` liest ihn in den
   Envelope (`UserId`).
-- Ein offener Eingang trägt den Akteur seines Auslösers; die Kette eines Graphen nimmt ihn mit (beim Eingang aus einer Quelle den Akteur des Eingangs), und
+- Ein offener Eingang trägt den Akteur seines Auslösers; die Kette eines Graphen nimmt ihn mit (bei der Meldung einer Funktion ohne Eingang den Akteur ihrer Instanz), und
   der `CommandEmitter` stempelt ihn (`ImAuftrag.Akteur`) auf jeden Command der Kette; die Uhr nimmt den Akteur, der in der Frist steht
   (`UhrActor`). Ist er leer, gilt Fall 3 (§2.3).
 - Von draußen schreibt der Akteur auch die Spur: ein Command vom Client trägt den Wirker `akteur:<A>` (`WirkerId.FuerAkteur`).
@@ -311,9 +308,9 @@ des Eingangs: die Kette und ihre Commands tragen das Fakt als Ursache. Nimmt kei
 |---|---|---|
 | `GeneratedAkteurRechte` | `Infrastructure.SourceGeneration/AkteurRechteGenerator.cs` | je Akteur: Commands, Queries, Hinweise (aus `IDarf`), gehörte Events und Hinweise (aus `IHoert`) |
 | `GeneratedClientVertraege` | dito | je Client: die verkörperten Akteure |
-| `GeneratedAppVertraege` | dito | je App: ihr Client, dessen Akteure, der Hash ihres Vertrags — gegen ihn prüft der Handshake — und ihre Quellen (Parameter, Quellart, Übersetzungen), aus denen der Start je App-Instanz die Eingänge macht |
+| `GeneratedAppVertraege` | dito | je App: ihr Client, dessen Akteure, der Hash ihres Vertrags — gegen ihn prüft der Handshake |
 | `GeneratedWiring_<Assembly>` (C#-Client) | `Client.SourceGeneration/WiringGenerator.cs` | `Vertrag`, `Client`, `VertragHash`, `ServerEventTypes` (`IHoert` der Akteure), `CommandTypes` und `RegisterQueries` (Vertrag der App) — aus `[assembly: IstApp<X>]` |
-| `domain_client/generated/vertraege.py` | `Cqrs.Codegen/PythonVertragsEmitter.cs` (Codegen-Schritt im Build) | je App `<App>Basis` (`APP`, `CLIENT`, `AKTEURE`, `VERTRAG_HASH`, `HOERT`, `SPONTAN` ohne die Ziele ihrer Quellen, `FRAGT`, abstrakte Methode `auf_<event>` je gehörtem Typ) |
+| `domain_client/generated/vertraege.py` | `Cqrs.Codegen/PythonVertragsEmitter.cs` (Codegen-Schritt im Build) | je App `<App>Basis` (`APP`, `CLIENT`, `AKTEURE`, `VERTRAG_HASH`, `HOERT`, `SPONTAN`, `FRAGT`, abstrakte Methode `auf_<event>` je gehörtem Typ) |
 
 - **Kanon und Hash** an einer Stelle (`Abstractions/Clientvertragsregeln.cs`: `Kanon`, `ClientKanon`, `Hash` = 16 Hex von SHA-256): Server,
   Python und Extractor ergeben denselben Hash; ein Client gegen einen anderen Stand fällt am Handshake auf. Die Generatoren laufen nur in der
@@ -333,7 +330,8 @@ des Eingangs: die Kette und ihre Commands tragen das Fakt als Ursache. Nimmt kei
 | CQRS063 | GR-CLIENT | Client: ein Record, der nur `IClient` und `IVerkoerpert<A>` nennt; deklariert selbst nichts |
 | CQRS064 | GR-CLIENT-BEFUGT | Verkörpert = ein konkreter Akteur |
 | CQRS116 | GR-COMMAND | ein Command ohne Ziel hat genau einen Empfänger: einen Knoten desselben Graphen oder den Kopf genau eines Graphen |
-| CQRS125, 126 | GR-APP | App: ein Record `IApp<Client>`, Parameter = Quellarten mit `[Uebersetzt<U>]`, sonst nichts (125); U übersetzt eine Meldung der Quellart in ein `IDarf` des Clients (126) |
+| CQRS125 | GR-APP | App: ein Record `IApp<Client>` ohne Parameter, der sonst nichts nennt |
+| CQRS126 | GR-MELDUNG | was eine Funktion ohne Eingang der Anwendung meldet, nimmt eine Übersetzung (Warnung) |
 | CQRS093, 095–097 | GR-CLIENT-CODE | C#-Code: App genannt (093), erzeugte Commands stehen im Vertrag der App (095), gestellte Queries darf ein Akteur (096), `Handle(E, MessageContext)` auf ein Server-Event nur, wenn einer es hört (097) — `Client.SourceGeneration/ClientVertrag.cs` |
 | — (Laufzeit-Tor) | GR-HERKUNFT | jeder Command und jede Query kommt von einem Akteur, direkt oder über die Kette (Warnung in der Grammatik; das Tor weist ohne `IDarf` ab) |
 

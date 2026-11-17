@@ -980,20 +980,36 @@
 #de .fl-cl-t .gdiag+.ag-los{margin-left:0}
 #de .fl-cl-w{font-size:10.5px;color:#aeb8ca;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
 #de .fl-cl-w.leise{color:#7f8aa0}
-#de .gnode2.n-verwirklichung{border-color:#5fae8a}
-#de .gnode2.n-verwirklichung .ghead{background:#5fae8a;color:#0f1a14}
 #de .av-stand{color:#8fd0ad;font-size:11px}
 #de .av-stand.offen{color:#ffb35c}
 #de .gnode2.n-client .ghead .fl-cl-plus{color:#14121f;border-color:#14121f66;background:#ffffff40;font-weight:600}
-/* Spalte Rechner (docs/10 E18): je Rechner eine Karte, darin die App-Instanzen und ihre Quellen */
+/* Spalte Rechner (docs/10 E18): je Rechner eine Karte, darin die App-Instanzen und die Instanzen der Funktionen ohne Eingang */
 #de .gnode2.n-rechner{border-color:#2f5a49;width:330px}
 #de .gnode2.n-rechner .ghead{background:#2f5a49;color:#e6f2ec}
 #de .gnode2.n-rechner .ghead .fl-cl-plus{color:#e6f2ec;border-color:#e6f2ec66;background:#ffffff1a;font-weight:600}
 #de .gnode2.n-rechner .fl-cl-w{max-width:300px}
 #de .gnode2.n-rechner .fl-cl-t{white-space:nowrap}
 #de .fl-cl-z.app{border-style:solid;cursor:pointer;border-color:#3f6b59}
-#de .fl-cl-z.quelle{margin-left:14px;border-left:3px solid #5fae8a}
-#de .fl-cl-selbst{padding-left:14px}
+/* Die Instanz einer Funktion ohne Eingang (docs/04 §4.7): Kopf „ƒ Name · Funktion“, für wen, je Meldung ein Ausgangsport rechts (die Kante beginnt am Punkt) */
+#de .fl-cl-z.funktion{border-color:#6a5ab0;background:#17142a;cursor:default;display:flex;flex-direction:column;gap:2px}
+#de .fl-cl-z.funktion:hover{border-color:#8f7fd0}
+#de .fl-cl-z.funktion.befund{border-color:#d9a400}
+#de .fl-cl-z.funktion .fl-cl-art{color:#b9a8f0}
+#de .fl-cl-z.funktion .fl-cl-t .ag-los{margin-left:0}
+#de .fl-cl-z.funktion .fl-cl-t .fl-fi-x{margin-left:auto}
+#de .fl-cl-z.funktion .fl-cl-t .gdiag+.fl-fi-x{margin-left:0}
+#de .fl-fi-port{display:flex;align-items:center;gap:6px;padding:1px 2px 1px 8px;font:11px ui-monospace,monospace;color:#d5e2f7;cursor:pointer;border-radius:4px 0 0 4px}
+#de .fl-fi-port:hover{background:#2a2150}
+#de .fl-fi-port.start{outline:2px solid #7c5cff;outline-offset:-1px;background:#2a2150}
+#de .fl-fi-pl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+#de .fl-fi-ziel{margin-left:auto;color:#8f86b0;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 2 auto}
+#de .fl-fi-port.frei .fl-fi-ziel{color:#ffb35c}
+#de .fl-fi-dot{width:8px;height:8px;border-radius:50%;background:#8f7fd0;flex:none}
+#de .fl-fi-port.frei .fl-fi-dot{background:#ffb35c}
+#de .fl-fi-werte{display:flex;flex-direction:column;gap:3px;margin-top:4px;padding-top:4px;border-top:1px solid #2e2850}
+#de .fl-fi-z{display:flex;align-items:center;gap:6px;font-size:11px;color:#c9d2e2}
+#de .fl-fi-l{min-width:82px;color:#9aa4b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#de .fl-fi-z input,#de .fl-fi-z select{flex:1;min-width:0;background:#10131c;color:#eef2f8;border:1px solid #3a4560;border-radius:4px;padding:1px 4px;font:11px system-ui}
 /* Rechner und Backend (docs/10 §10.9): die Zeile eines Rechners (Adresse, ✎, ✕), die Karte Backend über Graphen bis Projektionen */
 #de .fl-re{position:absolute;box-sizing:border-box;padding:6px 8px;border:1px solid #2f5a49;border-radius:10px;background:#121a19;color:#dfe5ef;pointer-events:auto;overflow:hidden;display:flex;flex-direction:column;gap:3px}
 #de .fl-re.backend{border-color:#3a4560;background:#131823}
@@ -1027,3 +1043,6 @@
 #de .app-wer{font-size:12px;color:#8f9bb0;flex:1}
 #de .app-wer.q{color:#5fae8a}
 #de .app-q{display:flex;align-items:center;gap:8px;margin-left:28px;padding:4px 10px;border-left:2px solid #5fae8a;font-size:12px}
+/* Katalog-Modal: eine Funktion ohne Eingang steht in der Liste der Funktionen, mit Marke (docs/04 §4.7) */
+#de .kom-b-oe{font-size:10px;color:#b9a8f0;font-weight:400}
+#de .kat-chip.oe{border-color:#6a5ab0;color:#cfc3fa;background:#1d1830}

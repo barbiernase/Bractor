@@ -1,6 +1,6 @@
 # 10 — Entwickler-API: Wie schreibe ich X?
 
-Stand 2026-11-07, gegen den Code geprüft. Dieses Kapitel ist die **eine Quelle für die Grammatik**: welche Bausteine es gibt, wie man sie
+Stand 2026-11-14, gegen den Code geprüft. Dieses Kapitel ist die **eine Quelle für die Grammatik**: welche Bausteine es gibt, wie man sie
 schreibt, wer was hört und erzeugt, welche Regel der Build prüft und welche Entscheidungen dahinter stehen. Wie es zur Laufzeit läuft, steht in
 [03](03-schreibseite.md) (Schreibseite), [04](04-konsum-und-prozess-maschine.md) (Konsum, Graphen, Uhr) und
 [06](06-transport-multinode-betrieb.md) (Transport, Clients); was garantiert ist, in [11](11-garantien.md); wo etwas liegt, in
@@ -12,8 +12,8 @@ allgemeine Primitive einmal benutzt; die Beispieldomäne (Bildpaare, Datensätze
 Das **Log in Postgres ist die einzige Wahrheit.** Geschrieben wird es nur von **Aggregaten** (was sie entschieden haben) — jedes Mal genau einmal.
 **Projektionen** lesen das Log ab ihrer eigenen Position, falten Events in ihren Store und geben nichts aus. Gerechnet wird vor dem Aggregat in
 **Graphen**: eine **Funktion** ist eine Klasse mit typisierten Ports, ein Graph nennt Funktionen als Knoten, jede Kante steht als
-`[Von(nameof(…))]` am nehmenden Knoten, jeder Kopf als `[Kopf]`; ein Graph läuft als **Instanz** mit eigener Konfig, jede Kopf-Nachricht startet eine **Kette**. Eine **Quelle** ist eine Funktion am Kopf eines Graphen,
-die lauscht. Zwischen allen fließen **Commands**; was einen Graphen verlässt, wirkt genau einmal über die Inbox seines Ziels. **Akteure** stehen
+`[Von(nameof(…))]` am nehmenden Knoten, jeder Kopf als `[Kopf]`; ein Graph läuft als **Instanz** mit eigener Konfig, jede Kopf-Nachricht startet eine **Kette**. Eine **Funktion ohne Eingang** rechnet von selbst und
+läuft als Instanz auf einem Rechner; eine Übersetzung macht aus ihrer Meldung den Command. Zwischen allen fließen **Commands**; was einen Graphen verlässt, wirkt genau einmal über die Inbox seines Ziels. **Akteure** stehen
 draußen: sie geben hinein, was sie dürfen, und bekommen, was sie hören (Events und Hinweise); ein **Client** ist die Software, die Akteure
 verkörpert — was nach einem Fakt weitergeht, stößt ein Client an, der es hört (Reaktion).
 
@@ -31,7 +31,7 @@ Exactly-once, Partition, offene Eingänge, Ketten, Orte), wählt der Generator a
 | **Reader** | beantwortet Queries über Lese-Fähigkeiten | im Query-Dienst des Hosts |
 | **Funktion** | ein Knoten: je `Auf` eine Nachricht rein, gerechnet je Ankunft (ein Event nur als Antwort auf den eigenen Command), Commands und Hinweise raus; optional Zustand und Technik | Parent je Knoten und Instanz, Kinder bis `Parallel` — §4.4 |
 | **Graph** | nennt Knoten (Funktionen, Graphen, eine Funktion auch mehrfach); jede Kante als `[Von(nameof(…))]` am nehmenden Knoten, jeder Kopf als `[Kopf]`; läuft als Instanz, je Kopf-Nachricht eine Kette; jede Kante gesichert oder verlierbar | Graph-Actor je Instanz und Cluster-Knoten — §4.4 |
-| **Quellart** | meldet, was draußen geschieht (`Lausche`, Meldungen `IMeldung`; eine Annahme `IAnnahme<Aufruf>` lauscht nicht, sie nimmt an); nie ein Knoten, kein gesicherter Zustand — sie verwirklicht einen Akteur, eine Übersetzung der Akteur-Seite macht aus ihrer Meldung seine Nachricht (Katalog: `Dateiwaechter`, `Taktgeber`, `Webhook`) | eine Quelle einer App (Parameter ihres Records); im Rechnerdienst des Rechners der App-Instanz (`Host.Rechner`) ein Läufer, der über die Leitung hineingibt; eine Annahme auf dem Port der Instanz (`POST /eingang/webhook/<Pfad>`) — §4.7 |
+| **Funktion ohne Eingang** | meldet, was draußen geschieht: ein `Auf` ohne Nachricht, ein Strom von Meldungen (`IMeldung`; eine Annahme `IAnnahme<Aufruf>` rechnet nicht, sie nimmt an); nie ein Knoten, kein gesicherter Zustand — eine Übersetzung nach dem Typ macht aus ihrer Meldung den Command (Katalog: `Dateiwaechter`, `Taktgeber`, `Webhook`) | je Instanz (`funktionen/<instanz>.json`: Rechner, Token, Werte) im Rechnerdienst ihres Rechners (`Host.Rechner`) ein Läufer, der über die Leitung hineingibt; eine Annahme auf dem Port der Instanz (`POST /eingang/webhook/<Pfad>`) — §4.7 |
 | Store, Technik | Speicher hinter Projektion/Reader bzw. Technik im Konstruktor einer Funktion | – |
 | **Akteur**, **Client** | wer was hineingibt und was zu ihm kommt; welche Software für welche Akteure spricht | Sitzung als Actor je Verbindung, Verteiler je Knoten; Reaktionen über den Läufer im Client — [konzept-akteure.md](konzept-akteure.md) |
 | *eingebaut:* Uhr, Verteiler | macht aus fälligen Fristen Commands; stellt Pushes und Hinweise an Clients zu | – |
@@ -242,7 +242,7 @@ public sealed record Schadensbewertung(
   }
   ```
 
-### 10.3.5 … eine Instanz und eine Quelle
+### 10.3.5 … eine Instanz und eine Funktion ohne Eingang
 
 Ein Graph läuft erst als **Instanz**: eine Datei je Instanz in der Umgebung, `umgebungen/<name>/graphen/<instanz>.json`, mit `Graph`, den `Straenge`
 (so viele Ketten rechnet sie zugleich, je Host; 1 = eine nach der anderen; `Parallel` am Knoten bleibt seine Obergrenze) und je Knoten (Pfad bei inneren
@@ -252,36 +252,40 @@ etwa ein Modell auf seine GPU; mit Zustand ist er
 im Cluster Pflicht, ohne läuft die Instanz auf jedem Host. Den Akteur einer Kette bringt ihr Auslöser mit. Der Start prüft jede Instanz gegen ihren
 Graphen ([04](04-konsum-und-prozess-maschine.md) §4.4).
 
-Eine **Quellart** meldet, was draußen geschieht: eine Klasse `: IQuellart` mit `Lausche(CancellationToken)` statt `Auf` (oder eine Annahme, unten), deren Strom
-**Meldungen** gibt (`record … : IMeldung`, je Element mit seiner `Kennung` aus dem Inhalt — kein Command). Ihr Konstruktor nimmt dasselbe wie der
-einer Funktion. Das Framework bringt drei mit (`Core/Katalog`: `Dateiwaechter` → `DateiGefunden`, `Taktgeber` → `Takt`, `Webhook` → `Aufruf`); eine
-eigene liegt in einem Katalog (Sonde `Katalog.Funktionen.cs.txt`: `Sensorabfrage` mit Technik und Zustand). Sie ist **nie ein Knoten** (CQRS115). Sie
-**verwirklicht einen Akteur**: eine Übersetzung der Akteur-Seite bei den Akteuren macht aus der Meldung eine Nachricht, die er darf:
+Eine **Funktion ohne Eingang** meldet, was draußen geschieht: eine Klasse `: IFunktion` mit genau einem `Auf(CancellationToken)` ohne Nachricht
+(oder eine Annahme, unten), deren Strom **Meldungen** gibt (`record … : IMeldung`, je Element mit seiner `Kennung` aus dem Inhalt — kein Command;
+mehrere Meldungen als `IAsyncEnumerable<OneOf<A, B>>`). Ihr Konstruktor nimmt dasselbe wie der einer Funktion, nur kein `IZustand<T>`. Das Framework
+bringt drei mit (`Core/Katalog`: `Dateiwaechter` → `DateiGefunden`, `Taktgeber` → `Takt`, `Webhook` → `Aufruf`); eine eigene liegt in einem Katalog
+(Sonde `Katalog.Sensorabfrage.cs.txt`: `Sensorabfrage` mit Konfig und Technik, meldet `Rohwert` oder `Sensorausfall`). Sie ist **nie ein Knoten**
+(CQRS115). Aus ihrer Meldung macht eine **Übersetzung nach dem Typ** den Command — an ein Aggregat oder an den Kopf eines Graphen, am selben Ort wie
+jede Übersetzung:
 
 ```csharp
-// Domain.Akteure/Uebersetzungen.cs
+// Domain.Uebersetzungen/Bildvorschau/Uebersetzungen.cs
 public sealed class DateiGefunden_LiesBild_1(DateiGefunden source) : ITranslate<DateiGefunden, LiesBild>
 {
     public LiesBild Translate() => new(Name: source.Name, Pfad: source.Pfad, Groesse: source.Groesse, ErkanntAm: source.ErkanntAm);
 }
-public sealed record KameraSystem : IAkteur, IDarf<LiesBild>;                 // Akteure.cs
-public sealed record Linienrechner : IClient, IVerkoerpert<KameraSystem>;     // Clients.cs
-public sealed record KameraApp([Uebersetzt<DateiGefunden_LiesBild_1>] Dateiwaechter Kamera) : IApp<Linienrechner>;   // Apps.cs
+public sealed record KameraSystem : IAkteur, IDarf<LiesBild>;                 // Domain.Akteure/Akteure.cs
 ```
 
-Laufen tut sie als **Quelle einer App** — mit jeder Instanz der App (`umgebungen/<name>/apps/linie1.json`: `App`, `Rechner`, `Token` und je Quelle
-`Technik` und die Werte ihrer Konfig, flach), im **Rechnerdienst** des Rechners der Instanz (`Host.Rechner`): je Quelle ein Läufer, der über die
-Leitung hineingibt wie eine App, für den Akteur ihres Clients, der darf, was die Übersetzung gibt. Was eine Quelle meldet, steht nicht im Log, und das
-Framework sichert für sie nichts: eine Quellart nimmt kein `IZustand<T>` und merkt sich selbst, was sie gesehen hat; meldet sie nach einem Neustart
-erneut, ergibt dieselbe Kennung dieselben Ids, und das Backend verwirft die Wiederholung ([04](04-konsum-und-prozess-maschine.md) §4.7).
+Laufen tut sie als **Instanz auf einem Rechner** — eine Datei je Instanz (`umgebungen/<name>/funktionen/linie1.json`: `Funktion`, `Rechner`,
+`Token`, wahlweise `Technik`, flach die Werte ihrer Konfig; beliebig viele Instanzen je Funktion), im **Rechnerdienst** dieses Rechners
+(`Host.Rechner`): ein Läufer, der über die Leitung hineingibt wie eine App, im Namen des ersten Akteurs des Tokens, der darf, was die Übersetzungen
+machen. Was sie meldet, steht nicht im Log, und das Framework sichert für sie nichts: sie merkt sich selbst, was sie gesehen hat; meldet sie nach einem
+Neustart erneut, ergibt dieselbe Kennung dieselben Ids, und das Backend verwirft die Wiederholung ([04](04-konsum-und-prozess-maschine.md) §4.7).
 
-Der **Webhook** lauscht nicht, er ist eine **Annahme** (`public sealed class Webhook(Webhookkonfig konfig) : IAnnahme<Aufruf>`): was sie meldet,
-steht im Typargument, und der Rechnerdienst ihrer App-Instanz nimmt ihre Aufrufe auf dem Port der Instanz an — `POST /eingang/webhook/<Pfad>`, Kopf
-`kennung` Pflicht, Kopf `schluessel`, wenn die Quelle einen nennt; 202 erst nach der Quittung, sonst 503 „später“ (der Absender wiederholt mit
+```json
+{ "Funktion": "Dateiwaechter", "Rechner": "localhost", "Token": "sim-kamerasystem", "Pfad": "${env:HOME}/cqrs-sim/${branch}/DateiErkannt" }
+```
+
+Der **Webhook** rechnet nicht, er ist eine **Annahme** (`public sealed class Webhook(Webhookkonfig konfig) : IFunktion, IAnnahme<Aufruf>`): was sie
+meldet, steht im Typargument, und der Rechnerdienst ihrer Instanz nimmt ihre Aufrufe auf dem Port der Instanz an — `POST /eingang/webhook/<Pfad>`, Kopf
+`kennung` Pflicht, Kopf `schluessel`, wenn die Instanz einen nennt; 202 erst nach der Quittung, sonst 503 „später“ (der Absender wiederholt mit
 derselben Kennung). Ihre Werte nennen `Pfad` (je Umgebung eindeutig) und wahlweise `Schluessel`:
 
 ```json
-{ "App": "LieferApp", "Quellen": { "Auftraege": { "Pfad": "lieferant", "Schluessel": "${env:LIEFERANT_SCHLUESSEL}" } } }
+{ "Funktion": "Webhook", "Rechner": "prod-1", "Port": 5130, "Token": "lieferant", "Pfad": "lieferant", "Schluessel": "${env:LIEFERANT_SCHLUESSEL}" }
 ```
 
 ### 10.3.6 … Akteure und Clients
@@ -305,15 +309,14 @@ nur nennt, wen er verkörpert; über seine Leitung gehen genau `IDarf` und `IHoe
 Richtungen (R17). Umgesetzt wird ein Client von **Apps** — der konkreten Software, gegen deren Vertrag verbindlich entwickelt wird:
 
 ```csharp
-// Apps.cs bei den Akteuren — eine App ohne Parameter setzt alles selbst um, ein Parameter ist eine Quelle (Quellart mit Übersetzung der Akteur-Seite)
+// Apps.cs bei den Akteuren — eine App ist ein Record ohne Parameter, der den Client nennt, den sie umsetzt
 public sealed record ArbeitsplatzApp : IApp<Arbeitsplatz>;
-public sealed record KameraApp([Uebersetzt<DateiGefunden_LiesBild_1>] Dateiwaechter Kamera) : IApp<Linienrechner>;
 ```
 
-Je Nachricht des Clients setzt entweder die App selbst sie um oder eine Quelle; eine Nachricht mit Quelle steht nicht im Vertrag der App (CQRS125: Form,
-CQRS126: die Übersetzung kommt aus einer Meldung der Quellart und zielt auf ein `IDarf` des Clients). Am Handshake nennt sich die App
-(`GeneratedAppVertraege`, Hash je App); C#-Code erklärt sich mit `[assembly: IstApp<X>]`, Python erbt `<App>Basis`. Wo eine App läuft und welche
-Werte ihre Quellen haben, sagt je App-Instanz eine Datei der Umgebung (`apps/<instanz>.json`: Rechner, Port, Token, Start, je Quelle Werte; docs/06 §6.5). Ausführlich: [konzept-akteure.md](konzept-akteure.md).
+Eine App setzt alles um, was ihr Client sendet und hört (CQRS125: ein Record ohne Parameter, der sonst nichts nennt). Am Handshake nennt sich die App
+(`GeneratedAppVertraege`, Hash je App); C#-Code erklärt sich mit `[assembly: IstApp<X>]`, Python erbt `<App>Basis`. Wo eine App läuft, sagt je
+App-Instanz eine Datei der Umgebung (`apps/<instanz>.json`: Rechner, Port, Token, Start; docs/06 §6.5). Was ohne Software hineinkommt (Dateien, Takt,
+Webhook), ist keine App, sondern die Instanz einer Funktion ohne Eingang (§10.3.5). Ausführlich: [konzept-akteure.md](konzept-akteure.md).
 
 ### 10.3.7 … einen Ablauf
 
@@ -335,7 +338,7 @@ gezeigten Id kommt ohne Zutun mit); Editor und LLM sehen, worauf ein Feld zeigt.
 `Abstractions/Idvertrag.cs`). Command-Ids leitet das Framework ab, nie der Entwickler.
 
 Die **Herkunft** (`Abstractions/Herkunft.cs`) ist der Parameter, über den ein Baustein von seinem Eingang erfährt: `Stream`, `Version`, `Zeit`
-(Log-Zeit, nie die Uhr des Hosts; aus einer Quelle die Zeit ihres Elements), `Akteur`, `Id<T>()` (der Stream als Id eines Aggregats) und
+(Log-Zeit, nie die Uhr des Hosts; aus einer Funktion ohne Eingang die Zeit ihres Elements), `Akteur`, `Id<T>()` (der Stream als Id eines Aggregats) und
 `NeueId<T>(zweck)` — dieselbe Eingabe ergibt beim Wiederholen dieselbe Id. Ein Client darf neue Ids würfeln: er hält die Command-Id vor dem Senden
 fest (Ausgangskorb).
 
@@ -373,7 +376,7 @@ Prüfen heißt Bauen (W5). Die Liste „Regel → Build-Gegenstück“ der Gramm
 
 | # | Regel | geprüft durch |
 |---|---|---|
-| R1 | Der Ausgang steht in der Signatur (`Decide`, `Auf`, `Lausche`, `Frage`), die Knoten eines Graphen mit `[Kopf]` und `[Von]` in seinem Record; der Graph entsteht nur daraus, nie aus Rümpfen | CQRS050, CQRS100, CQRS057, CQRS115 |
+| R1 | Der Ausgang steht in der Signatur (`Decide`, `Auf`, `Frage`), die Knoten eines Graphen mit `[Kopf]` und `[Von]` in seinem Record; der Graph entsteht nur daraus, nie aus Rümpfen | CQRS050, CQRS100, CQRS057, CQRS115 |
 | R2 | Je Baustein und Eingangstyp höchstens ein `Auf` bzw. eine `Frage` | CQRS101 |
 | R3 | Ein Command an ein Aggregat gehört genau einem Aggregat (`ICommand<TAggregat>`); jedes entschiedene Event hat ein `Apply` im selben Aggregat und umgekehrt; ein Decide gibt nur Events, Hinweise und Fristen aus, keinen Command | Compiler, CQRS010/011, CQRS079/080, CQRS114 |
 | R4 | Eine Query hat genau ein Ziel (Reader oder Aggregat) | CQRS084/086, CQRS057 |
@@ -393,7 +396,7 @@ Prüfen heißt Bauen (W5). Die Liste „Regel → Build-Gegenstück“ der Gramm
 | R18 | Die Hausregel für Actors: ein Weg je Absicht (nur Framework-Code) | CQRS112/113 |
 | R19 | Zustand einer Funktion nur über `IZustand<T>` im Konstruktor | CQRS105, CQRS100 |
 | R20 | Ein Command ohne Ziel hat genau einen Empfänger (im Graphen die Knoten, die seinen Erzeuger in `Von` nennen; sonst ein Graph-Kopf); ein Graph ist kreisfrei über seine Knoten, jeder Knoten trägt `[Kopf]` oder `[Von(nameof(…))]`, je Eingangstyp ein Kopf, ein `Auf` nimmt genau eine Nachricht (CQRS100); jede Instanz passt zu ihrem Graphen | CQRS116, CQRS115, CQRS117 (Warnung), Start-Prüfung (`GraphInstanzen.Aus`) |
-| R22 | Eine Übersetzung (`class … : ITranslate<TSource, TTarget>` in `<Wurzel>.Uebersetzungen`, mit einer Meldung als Quelle bei den Akteuren) nimmt einen Command ohne Ziel, ein Antwort-Event oder eine Meldung und erzeugt einen Command; ihr Konstruktor nimmt genau die Quelle, `Translate()` baut das Ziel vollständig (Compiler); ein Graph nennt sie nie als Knoten; ein Ausgang eines laufenden Katalog-Graphen hat einen Empfänger; eine Antwort-Übersetzung nimmt ein Event, das das Decide eines übersetzten Commands ausgeben kann | CQRS119, CQRS121, CQRS115, CQRS120, CQRS123 |
+| R22 | Eine Übersetzung (`class … : ITranslate<TSource, TTarget>` in `<Wurzel>.Uebersetzungen`) nimmt einen Command ohne Ziel, ein Antwort-Event oder eine Meldung und erzeugt einen Command; ihr Konstruktor nimmt genau die Quelle, `Translate()` baut das Ziel vollständig (Compiler); ein Graph nennt sie nie als Knoten; ein Ausgang eines laufenden Katalog-Graphen hat einen Empfänger; eine Antwort-Übersetzung nimmt ein Event, das das Decide eines übersetzten Commands ausgeben kann | CQRS119, CQRS121, CQRS115, CQRS120, CQRS123 |
 | R21 | Ein Bündel (`Buendel<A, B, …>` als Eingang eines `Auf`) bündelt verschiedene persistente Events mit ableitbarem Schlüssel: eine gemeinsame `Id<T>`, sonst `[Ueber<T>]`; keine = global | CQRS057, CQRS118 |
 
 Dazu die Projektstruktur ([07](07-projektstruktur.md), CQRS098): wo eine Primitive liegt, sagt die Tabelle `Abstractions/Projektstruktur.cs`.
@@ -417,11 +420,11 @@ Entschieden von Tobi; Code-Kommentare zitieren sie mit ihrer Nummer.
 | E11 | Nachrichtenarten | drei: Command (mit oder ohne Ziel), Event, Hinweis; dazu Query und Frist |
 | E12 | Empfänger eines Commands | genau einer, vom Absender aus: Ziel im Typ → Aggregat; sonst der Knoten desselben Graphen; sonst der Kopf genau eines Graphen |
 | E13 | Graph | ein eigener Typ (`IGraph`), Knoten als Parameter mit `[Kopf]` und `[Von(nameof(…))]` (ausdrückliche Kanten, eine Funktion auch mehrfach; aus Typen allein entsteht innen keine Kante), Ablaufformen als Formen der Ausgaben (Zusammenführen im Logik-Code); läuft als Instanz mit eigener Konfig, beliebig oft |
-| E14 | Quellen | Quellarten (`IQuellart`), nie Knoten; sie verwirklichen einen Akteur über eine Übersetzung der Akteur-Seite und sind Quellen einer App (laufen im Rechnerdienst des Rechners ihrer Instanz, über die Leitung); nicht im Log, kein gesicherter Zustand — genau einmal aus der Kennung eines Elements aus seinem Inhalt |
-| E15 | Umgebung | ein Ordner (`umgebung.json` + `graphen/<instanz>.json` + `apps/<instanz>.json`); je Graph eine Instanz, je App beliebig viele (Rechner, Port, Token, je Quelle Werte), geprüft gegen App, Token, Akteur und Übersetzung |
-| E17 | Funktionen und Aggregate | voneinander isoliert: Funktionen und Graphen nur in Katalogen, die Domäne rein; dazwischen steht eine Übersetzung (`ITranslate<TSource, TTarget>`, vom Editor geschrieben, Routing über den Typ) in einem eigenen Projekt der Anwendung — ohne Logik. Nur Clients und Quellen stoßen Funktionen an (konzept-akteure §5) |
-| E18 | Rechner und Apps | ein Pool von Rechnern (Name → Adresse), alles mit Ort nennt einen davon — die Backend-Karte (ein Rechner = Einzelknoten, mehrere = Consul), Graph-Instanzen mit Zustand, App-Instanzen (App, Port, Token); jeder Prozess kennt seinen Rechner (`--rechner`, `CQRS_RECHNER`). Quellen laufen im **Rechnerdienst** ihres Rechners (`Host.Rechner`) und geben über die Leitung hinein wie eine App, mit dem Token der Instanz; das Framework sichert für eine Quelle nichts, genau einmal kommt aus der Kennung aus dem Inhalt (Invariante 6). Kein Deploy: der Editor verteilt in der Konfig |
-| E16 | Akteur, Client, App | Akteur = `IDarf` + `IHoert` (ohne Art); Client = Record, der nur verkörpert; App = die Software eines Clients (`IApp<Client>`, Parameter = Quellen), ihr Vertrag steht an der Leitung, C#-Code nennt sie mit `[assembly: IstApp<X>]`; Hinweise gehen nur an Akteure |
+| E14 | Funktionen ohne Eingang | was draußen geschieht, meldet eine Funktion mit einem `Auf` ohne Nachricht (bzw. eine Annahme), nie ein Knoten; sie läuft als Instanz auf einem Rechner (im Rechnerdienst, über die Leitung, im Namen eines Akteurs ihres Tokens), eine Übersetzung nach dem Typ macht aus ihrer Meldung den Command; nicht im Log, kein gesicherter Zustand — genau einmal aus der Kennung eines Elements aus seinem Inhalt |
+| E15 | Umgebung | ein Ordner (`umgebung.json` + `graphen/<instanz>.json` + `apps/<instanz>.json` + `funktionen/<instanz>.json`); je Graph eine Instanz, je App und je Funktion ohne Eingang beliebig viele (Rechner, Port, Token, Werte), geprüft gegen App bzw. Funktion, Token, Akteur und Übersetzung |
+| E17 | Funktionen und Aggregate | voneinander isoliert: Funktionen und Graphen nur in Katalogen, die Domäne rein; dazwischen steht eine Übersetzung (`ITranslate<TSource, TTarget>`, vom Editor geschrieben, Routing über den Typ) in einem eigenen Projekt der Anwendung — ohne Logik. Nur Clients und Instanzen von Funktionen ohne Eingang stoßen Funktionen an (konzept-akteure §5) |
+| E18 | Rechner und Apps | ein Pool von Rechnern (Name → Adresse), alles mit Ort nennt einen davon — die Backend-Karte (ein Rechner = Einzelknoten, mehrere = Consul), Graph-Instanzen mit Zustand, App-Instanzen (App, Port, Token), Instanzen der Funktionen ohne Eingang; jeder Prozess kennt seinen Rechner (`--rechner`, `CQRS_RECHNER`). Funktionen ohne Eingang laufen im **Rechnerdienst** ihres Rechners (`Host.Rechner`) und geben über die Leitung hinein wie eine App, mit dem Token der Instanz; das Framework sichert für sie nichts, genau einmal kommt aus der Kennung aus dem Inhalt (Invariante 6). Kein Deploy: der Editor verteilt in der Konfig |
+| E16 | Akteur, Client, App | Akteur = `IDarf` + `IHoert` (ohne Art); Client = Record, der nur verkörpert; App = die Software eines Clients (`IApp<Client>`, ein Record ohne Parameter), ihr Vertrag steht an der Leitung, C#-Code nennt sie mit `[assembly: IstApp<X>]`; Hinweise gehen nur an Akteure |
 
 Annahmen (sicherer Default, gelten, solange Tobi nicht widerspricht):
 
@@ -430,7 +433,7 @@ Annahmen (sicherer Default, gelten, solange Tobi nicht widerspricht):
 - **A3** Wiederholungsfeste Stores (Klasse 2) schreiben mit der Event-Identität im Schlüssel oder bedingt nach Position.
 - **A4** Der Neuaufbau einer Projektion geht über Generationen; Leeren ist der Sonderfall.
 - **A5** Eine Instanz mit Zustand rechnet im Cluster auf genau einem Host: dem Rechner, den sie nennt (`Rechner`, ein Rechner des Backends; Pflicht
-  im Cluster). Fällt er aus, zieht nichts um, die durablen Eingänge warten. Eine Quelle läuft im Rechnerdienst des Rechners ihrer App-Instanz.
+  im Cluster). Fällt er aus, zieht nichts um, die durablen Eingänge warten. Die Instanz einer Funktion ohne Eingang läuft im Rechnerdienst ihres Rechners.
 - **A6** Jeder Cluster-Knoten hat von jeder Instanz einen Graph-Actor `funktionen/<instanz>` mit je Knoten einem Parent; eine Kette bleibt auf dem Rechner, der ihren Kopf annahm; ein
   Eingang geht an den eigenen Knoten, sonst reihum (Gossip).
 - **A7** Ein Hinweis trägt eine Kennung, die der Absender vergibt.
@@ -495,48 +498,49 @@ Der Editor der Werkbank (`Werkbank/wwwroot/editor/`) ist ein Knoten-Editor; was 
   `<Wurzel>.Uebersetzungen/<Bereich>/Uebersetzungen.cs` (Bereich der Domäne), nie in die Domäne. Unter den Ergebnissen eines Decide steht kein
   Command. Der Picker der Fläche legt einen Graphen nur mit erstem Knoten an — in einem Katalog (dem seines ersten Knotens, sonst dem ersten genutzten
   ); er öffnet sich danach.
-- **Rechner und App-Instanzen** (Fläche, Konfig; `flaeche.rechner`, `Sicht.Rechner.cs`, `Sicht.Clients.cs`, Regeln
-  `Abstractions/Umgebung/Rechnerregeln.cs`): was es gibt, ist Code (Akteur, Client, App, Quellart, Verwirklichung — im Modal), was wo läuft, ist
-  Konfig der Umgebung (auf der Fläche). Ganz links die Spalte **Rechner**: je Rechner des Pools der aktiven Umgebung eine Karte — Name, Adresse (wenn
-  sie vom Namen abweicht), „Backend“, ✎ ändert die Adresse, ✕ nimmt ihn aus dem Pool (gesperrt, solange ihn etwas nennt; der Tooltip sagt, was);
-  „＋“ im Spaltenkopf fragt Name, dann Adresse. In der Karte je **App-Instanz** auf dem Rechner (`apps/<instanz>.json`) eine Zeile „📦 Instanz · App
-  :Port“, darunter ihre Quellen (Name, Quellart, „↦ Nachricht · für 👤 Akteur“, die ersten Werte, „⏸ läuft erst mit dem Rechnerdienst“ außerhalb des
-  Backends) und „übrige n Commands: die App selbst“. Von der Instanz läuft eine Kante zur Karte des Clients, den die App umsetzt, von jeder Quelle eine
-  zum Port ihrer Nachricht am Akteur (z. B. `linie1/Kamera` → `LiesBild` am KameraSystem). Daneben die Spalte **Clients** (je `IClient` eine Karte
-  mit seinen Apps und, wenn er reagiert, „↻ reagiert: Klasse“) mit je verkörpertem Akteur einer Kante zu dessen Karte; die Akteure stehen ohne
-  Gruppe, je Akteur eine Zeile (links darf, rechts hört). Befunde rechnet der Server wie der Start (`Eingaenge.Aus`, `Rechnerregeln`): die App gibt
-  es, Werte nur für ihre Quellen, Token vorhanden und mit einem Akteur des Clients, Rechner im Pool, Port je Rechner einmal und nicht der des Hosts,
-  je Quelle ein Akteur, der darf, was sie gibt, eine Annahme mit eindeutigem Pfad, nur Werte der Konfig der Quellart — ⚠ an der Zeile. **„＋ App“**
-  an einer Rechner-Karte wählt eine App (aus dem Code, mit Client und Quellen), fragt den Namen der Instanz und den Port (leer = keiner), schreibt
-  `{App, Rechner, Port}` und öffnet ihr Formular. **Doppelklick** auf eine Instanz (oder eine Quelle) öffnet das Formular: App fest (Klick öffnet sie
-  im Modal), Rechner aus dem Pool, Port, Token (aus `Identitaeten`), Dateien, Start (Projekt, Skript, Python) und je Quelle Offen, Wahl der Technik
-  und die Felder der Konfig-Records (Schema vom Server: `/api/werkbank/quelleschema`). Speichern und ✕ sind Gesten an der Datei der Instanz
-  (`/api/werkbank/app/<umgebung>/<instanz>`, Felder in fester Reihenfolge, ↶). Im Host-Rahmen steht je Instanz eine Karte „📦“ mit demselben
-  Formular. Die Karte **Backend** über Graphen bis Projektionen nennt seine Rechner und, was daraus folgt (ein Rechner = Einzelknoten, mehrere =
-  Consul); ⊕ nimmt einen Rechner des Pools dazu, ✕ an einem nimmt ihn heraus (den letzten nicht; nicht, solange eine Instanz auf ihm läuft). Der Chip
-  einer Instanz am Graphen zeigt ihren Rechner („🖥 überall“ bzw. den Namen, ⚠ mit Befund); im Formular der Instanz wählt man ihn aus den Rechnern des
-  Backends. Pool und Backend sind Gesten an `umgebung.json` (`/api/werkbank/rechner/<umgebung>/<name>`, `/api/werkbank/backend/<umgebung>`, ↶). Beim
-  Durchspielen startet der Reiter „▶ Apps“ die Instanzen mit `Start` auf einem Rechner dieser Maschine (`CQRS_UMGEBUNG`, `CQRS_APP`, `CQRS_RECHNER`,
-  Token und gRPC-Adresse gesetzt); ⟳ startet nach dem Host je Rechner dieser Maschine mit App-Instanzen den Rechnerdienst (Zeile „🖥 Rechnerdienst“ im
-  selben Reiter, mit Log); „Datei ablegen“ legt eine Datei in den Pfad einer Dateiwächter-Quelle (`/api/werkbank/eingaenge/<instanz>/<quelle>`).
+- **Rechner und Instanzen** (Fläche, Konfig; `flaeche.rechner`, `Sicht.Rechner.cs`, `Sicht.Clients.cs`, Regeln
+  `Abstractions/Umgebung/Rechnerregeln.cs`): was es gibt, ist Code (Akteur, Client, App, Funktion, Übersetzung), was wo läuft, ist Konfig der
+  Umgebung (auf der Fläche). Ganz links die Spalte **Rechner**: je Rechner des Pools der aktiven Umgebung eine Karte — Name, Adresse (wenn sie vom
+  Namen abweicht), „Backend“, ✎ ändert die Adresse, ✕ nimmt ihn aus dem Pool (gesperrt, solange ihn etwas nennt; der Tooltip sagt, was); „＋“ im
+  Spaltenkopf fragt Name, dann Adresse. In der Karte je **App-Instanz** auf dem Rechner (`apps/<instanz>.json`) eine Zeile „📦 Instanz · App :Port“;
+  von ihr läuft eine Kante zur Karte des Clients, den die App umsetzt. Darunter je **Instanz einer Funktion ohne Eingang** (`funktionen/<instanz>.json`)
+  eine Zeile „ƒ linie1 · Dateiwaechter“, „für 👤 Akteur“ (aus dem Token; ohne Übersetzung „noch kein Akteur“), je Meldung ein **Ausgangsport**
+  („▸ DateiGefunden ↦ LiesBild“, ohne Übersetzung „＋ ↦“) und die ersten Werte. Vom Ausgangsport läuft eine Kante zum Eingang der Übersetzung, die die
+  Meldung nimmt (durch die Lücke über ihrem Band) — nie direkt zu einem Kopf: eine Meldung ist kein Command. Ein **Klick auf den Ausgangsport** hebt
+  die Commands hervor, in die sie noch nicht übersetzt wird (an Aggregaten und an Köpfen von Graphen, `anschluss["uebersetzen|<Meldung>"]`); ein Klick
+  darauf legt die Übersetzung an (Felder gleichen Namens zugeordnet; die Felder einer Meldung des Frameworks liefert der Server an ihrer Funktion,
+  `ohneEingang[].meldungen`). Daneben die Spalte **Clients** (je `IClient` eine Karte mit seinen Apps und, wenn er reagiert, „↻ reagiert: Klasse“) mit
+  je verkörpertem Akteur einer Kante zu dessen Karte; die Akteure stehen ohne Gruppe, je Akteur eine Zeile (links darf, rechts hört). Befunde rechnet
+  der Server wie der Start (`FunktionsInstanzen.Aus`, `Rechnerregeln`): die App bzw. die Funktion gibt es, Token vorhanden (bei einer App mit einem
+  Akteur des Clients), Rechner im Pool, Port je Rechner einmal und nicht der des Hosts, je Meldung eine Übersetzung, ein Akteur des Tokens, der darf,
+  was sie gibt, eine Annahme mit Port und eindeutigem Pfad, nur Werte der Konfig der Funktion — ⚠ an der Zeile. **„＋ App“** an einer Rechner-Karte
+  wählt eine App (aus dem Code), fragt den Namen der Instanz und den Port (leer = keiner), schreibt `{App, Rechner, Port}` und öffnet ihr Formular;
+  **Doppelklick** auf eine App-Instanz öffnet es: App fest (Klick öffnet sie im Modal), Rechner aus dem Pool, Port, Token (aus `Identitaeten`),
+  Dateien, Start (Projekt, Skript, Python). **„＋ Instanz“** wählt eine Funktion ohne Eingang (aus dem Code, auch die des Frameworks), fragt den Namen
+  und das Token und schreibt `{Funktion, Rechner, Token}`; danach stehen ihre Werte offen. **✎** an der Zeile (oder Doppelklick, oder Klick auf ihre
+  Kante) zeigt die Werte in der Zeile: Token, bei einer Annahme der Port, je Technik mit mehreren Umsetzungen die Wahl und die Felder ihrer
+  Konfig-Records (Schema vom Server: `/api/werkbank/funktionsschema`); jede Änderung ist sofort eine Geste an der Datei. Speichern und ✕ sind Gesten
+  an der Datei der Instanz (`/api/werkbank/app/…` bzw. `/api/werkbank/funktion/<umgebung>/<instanz>`, Felder in fester Reihenfolge, ↶). Im
+  Host-Rahmen steht je App-Instanz eine Karte „📦“ mit demselben Formular. Die Karte **Backend** über Graphen bis Projektionen nennt seine Rechner
+  und, was daraus folgt (ein Rechner = Einzelknoten, mehrere = Consul); ⊕ nimmt einen Rechner des Pools dazu, ✕ an einem nimmt ihn heraus (den
+  letzten nicht; nicht, solange eine Instanz auf ihm läuft). Der Chip einer Instanz am Graphen zeigt ihren Rechner („🖥 überall“ bzw. den Namen, ⚠ mit
+  Befund); im Formular der Instanz wählt man ihn aus den Rechnern des Backends. Pool und Backend sind Gesten an `umgebung.json`
+  (`/api/werkbank/rechner/<umgebung>/<name>`, `/api/werkbank/backend/<umgebung>`, ↶). Beim Durchspielen startet der Reiter „▶ Apps“ die
+  App-Instanzen mit `Start` auf einem Rechner dieser Maschine (`CQRS_UMGEBUNG`, `CQRS_APP`, `CQRS_RECHNER`, Token und gRPC-Adresse gesetzt); ⟳
+  startet nach dem Host je Rechner dieser Maschine mit Funktions-Instanzen den Rechnerdienst (Zeile „🖥 Rechnerdienst“ im selben Reiter, mit Log);
+  „Datei ablegen“ legt eine Datei in den Pfad einer Dateiwächter-Instanz (`/api/werkbank/eingaenge/<instanz>/datei`).
 - **Akteure und Clients** (Modal, `board.sicht.akteure`, `Sicht.Akteure.cs`): links die Liste — „＋ Akteur“ (`record X : IAkteur`) und „＋ Client“
   (`record X : IClient`) sind der einzige Weg, sie anzulegen —, in der Mitte das Gewählte mit derselben Mechanik wie Aggregat, Store und Katalog
   (`innenZeige`). Ein **Akteur** in vier Spalten Herkunft · hört · darf · Ziel, ein Band je Gegenüber auf der Fläche (wohin seine Nachrichten gehen,
   woher kommt, was er hört: Aggregat, Graph, Übersetzung, Reader); „＋“ im Spaltenkopf „hört“ bzw. „darf“ zeigt gestrichelt, was die Grammatik dort
   erlaubt und er noch nicht hat (ein Klick schreibt `IHoert<T>` bzw. `IDarf<T>`), ✕ am Port nimmt es heraus; im Kopf die Clients, die ihn verkörpern,
-  und ✕ (löscht ihn, samt `IVerkoerpert` an den Clients). In der Spalte Herkunft stehen seine **Verwirklichungen**: je Übersetzung der
-  Akteur-Seite eine Karte „<Quellart> ↦ <Nachricht>“ mit der Klasse, „✓ alle Felder zugeordnet“ bzw. „⚠ n offen“ und den Quellen der Apps, die sie
-  nennen; ein Doppelklick öffnet die Feldzuordnung (dieselbe wie auf der Fläche), ✕ entfernt sie (der Löschplan nennt diese Quellen).
-  „＋ Verwirklichung“ im Spaltenkopf wählt eine Quellart (alle, bei mehreren Meldungen die Meldung) und einen Command seines `IDarf` und legt die
-  Übersetzung als Code an (`{Meldung}_{Ziel}_{n}` in `<Wurzel>.Akteure/Uebersetzungen.cs`, gleiche Namen gleich zugeordnet). Werte gibt es im
-  Modal nicht. Ein **Client** in vier Spalten hört · Reaktion · sendet · Ziel, ein Band je verkörpertem
+  und ✕ (löscht ihn, samt `IVerkoerpert` an den Clients). In der Spalte Herkunft steht, woher kommt, was er darf (die Instanzen der Funktionen ohne
+  Eingang stehen auf der Fläche). Werte gibt es im Modal nicht. Ein **Client** in vier Spalten hört · Reaktion · sendet · Ziel, ein Band je verkörpertem
   Akteur (✕ am Band: nicht mehr verkörpern); die Reaktion ist die Methode seiner Implementierung je gehörtem Fakt (Stand, ✎ Code, 🤖 Prompt — Platz
   `zusage|Client|Event@Klasse`); im Kopf „＋ verkörpert“ (links leuchten die Akteure, ein Klick schreibt `IVerkoerpert<A>`), seine Implementierungen
   bzw. „＋ 🐍 Implementierung“, den Hinweis „Eingänge: auf der Fläche“, seine Apps und „＋ App“ und ✕. Eine **App** (das Modal heißt „Akteure, Clients
-  und Apps“; links eingerückt unter ihrem Client) zeigt je Command, den ihr Client sendet, wer ihn umsetzt — „App (Standard)“ oder ihre Quellen
-  (⚡ Quellart, Name, ↦ Übersetzung, Klick öffnet die Feldzuordnung, ✕ nimmt die Quelle heraus); „＋ Quelle“ bietet je Übersetzung der Akteur-Seite auf
-  diesen Command die Quellarten an, die ihre Meldung melden (`board.sicht.akteure.apps`), fragt den Namen und schreibt den Parameter. Neue Nachrichten
-  entstehen hier nicht — sie gehören einem Aggregat bzw. Katalog.
+  und Apps“; links eingerückt unter ihrem Client) zeigt die Commands, die ihr Client sendet — alle setzt die App selbst um (`board.sicht.akteure.apps`).
+  Neue Nachrichten entstehen hier nicht — sie gehören einem Aggregat bzw. Katalog.
 - **Was passt und wo etwas verwendet wird, rechnet der Server** — der Editor schlägt in Fläche, Aggregat und Store nur nach (W3):
   `board.sicht.flaeche.anschluss` nennt je „＋“ der Fläche (`event|Projektion`, `uebersetzen|Typ`) die Ports,
   die die Grammatik dort erlaubt und die noch frei sind; ✕ steht an einem Port, den der Server `loesbar` nennt. `board.sicht.innen`
@@ -544,7 +548,7 @@ Der Editor der Werkbank (`Werkbank/wwwroot/editor/`) ist ein Knoten-Editor; was 
   einen Erzeuger“ und „unverbunden“ —, je Decide die möglichen Ergebnisse und Fristen, je Frage eines Aggregats die möglichen Antworten, je Auf
   bzw. Frage eines Readers die Fähigkeiten derselben Richtung und die Antworten und je Fähigkeit die Read-Models ihrer Signatur. Wer einen Command
   schickt, steht in `board.sicht.partner`; `komposition[…].offen` nennt die Ausgänge eines Graphen ohne Empfänger, `komposition[…].geben` je Kopf, wer
-  ihn gibt (Akteure, Verwirklichungen über Quellarten). Regeln als Daten kommen aus der Grammatik (`rahmen.grammatik`): die Store-Klassen (Herkunft in
+  ihn gibt (Akteure; Übersetzungen aus Meldungen mit den Funktionen ohne Eingang, die sie melden). Regeln als Daten kommen aus der Grammatik (`rahmen.grammatik`): die Store-Klassen (Herkunft in
   Schreib-Fähigkeiten, `[MindestensEinmal]`), die Grenzen eines Bündels (`Abstractions.Buendelgrenzen`) und das Muster eines Typnamens.
   Namen schlägt der Editor nicht vor: das Feld beginnt leer.
 - **Zoom:** in jedem Modal mit ＋/−/0 (auch mit Strg/⌘), Strg/⌘ + Mausrad bzw. Zwei-Finger-Zoom und der Anzeige im Kopf; auf der Fläche ebenso
@@ -617,19 +621,20 @@ Der Editor der Werkbank (`Werkbank/wwwroot/editor/`) ist ein Knoten-Editor; was 
   viele“, den Strom), „asynchron“, „Herkunft“ und den **Rumpf** über dasselbe Werkzeug wie Decide, Apply, Handhabung und Store-Fähigkeit (ein Modell
   für jeden Code-Teil): der Ausschnitt aus der Datei, „✎“ als Code („✓ Speichern“, ⌘S, ersetzt genau diesen Bereich als Geste) oder „🤖“ als
   Auftrag (`claude -p` füllt bzw. passt an, geprüft im warmen Workspace, geprüft sofort in der Datei, sonst Vorschlag ✓/✗; ↶ nimmt die Übernahme
-  zurück). Der Platz eines Funktions-Rumpfs heißt `funktion|<Klasse>|<Eingang>` (bei einer Quellart `…|Lausche`, bei einer Technik
+  zurück). Der Platz eines Funktions-Rumpfs heißt `funktion|<Klasse>|<Eingang>` (bei einer Funktion ohne Eingang `…|Auf`, bei einer Technik
   `funktion|<Umsetzung>|<Methode>`); der Prompt trägt Signatur, Vertrag, Konstruktor-Typen, die Knoten in Graphen samt Kanten und den Rumpf der
-  genommenen Technik. Eine eigene Quellart (`IQuellart`) steht ebenfalls im Katalog, ihr Lausche hat seinen Rumpf hinter ✎; sie ist nie Knoten eines Graphen. Eine Nachricht: ✎ für Name, Felder und
+  genommenen Technik. Eine **Funktion ohne Eingang** steht in der Liste wie jede Funktion (mit der Marke „ohne Eingang“) und im selben Band: Eingänge „keiner — rechnet von selbst“, ihr `Auf(CancellationToken)` mit Rumpf hinter ✎, je Meldung ein Ausgang (✕, „＋ Ausgang“: die Meldungen des Katalogs, gestrichelt „＋ neue Meldung“); im Kopf statt der Graphen, für wen sie hineingibt und wo ihre Instanzen laufen. Sie ist nie Knoten eines Graphen; eine Funktion mit Eingang gibt nie eine Meldung aus. Eine Nachricht: ✎ für Name, Felder und
   Command ⇄ Hinweis, ✕ löscht, solange sie nirgends verwendet wird. **Verbunden wird über ＋:** „＋ Ausgang“ bzw. „＋ Eingang“ hebt die Karten
   hervor, die passen (als Eingang ein Command des Katalogs, den die Funktion weder nimmt noch ausgibt; als Ausgang ein Command
   oder Hinweis, den das Auf noch nicht ausgibt und die Funktion nicht nimmt), gestrichelt steht, was passt, aber nicht im Bild ist, und je Art
   „＋ neuer …“ (eine Nachricht entsteht so immer schon verbunden); ein Klick verbindet, Esc bricht ab, nach einem Eingang ist gleich sein Ausgang
-  dran. „＋“ im Kopf der Spalten Eingänge bzw. Ausgänge startet dieselbe Wahl. „＋ Funktion“ fragt nur den Namen (die Klasse entsteht ohne `Auf` und
-  baut erst mit einem Eingang, W1; ihre Karte „noch ohne Eingang“ hat ＋ am Port, die Wahl des Eingangs läuft gleich). Ein gewählter **Graph** steht
+  dran. „＋“ im Kopf der Spalten Eingänge bzw. Ausgänge startet dieselbe Wahl. „＋ Funktion“ fragt erst „mit Eingang“ oder „ohne Eingang“, dann den Namen. Mit Eingang entsteht die Klasse ohne `Auf` und
+  baut erst mit einem Eingang (W1; ihre Karte „noch ohne Eingang“ hat ＋ am Port, die Wahl des Eingangs läuft gleich); ohne Eingang entsteht sie mit
+  einem `Auf(CancellationToken)` als Stub, und die Wahl ihrer Meldung läuft gleich (die Signatur folgt jeder Änderung der Ausgänge). Ein gewählter **Graph** steht
   an derselben Stelle in der Mitte: seine Leinwand (s. Gesten oben); links setzt „＋“ neben einer Funktion bzw. einem Graphen sie als Knoten ein. Ein Katalog hat keine
   **Bereiche** (docs/07 §7.3): alles Neue liegt flach in ihm, im Namespace `<Name>.Katalog` (der Server legt es so ab, `Strukturort.Flach`). Welche
   Kataloge ein Katalog nutzt, steht im Rahmen (`Rahmen.KatalogNutzt`, aus seiner Projektdatei). **Alles, was das Modal zeigt, rechnet der Server**
-  (`board.sicht.kataloge`, `Sicht.Kataloge.cs`): je Katalog seine Nachrichten mit „gibt“/„nimmt“, seine Quellarten und was sie melden, seine Funktionen mit
+  (`board.sicht.kataloge`, `Sicht.Kataloge.cs`): je Katalog seine Nachrichten mit „gibt“/„nimmt“, seine Funktionen ohne Eingang mit ihren Meldungen (und für wen sie hineingeben), seine Funktionen mit
   Konstruktor-Chips, Graphen und den passenden Ein- und Ausgängen (Grammatik: Konsum bzw. Erzeugung einer Funktion, kein Kreis an einem Knoten),
   dazu die Arten von Nachrichten, die ein Katalog hält (Projektstruktur × Grammatik — sie geben die Gruppen rechts und ihr „＋“); was im Graphen
   aneinander passt, steht in `komposition[…].flach.passt`, was Technik ist, in `baukasten.technik`. Der Editor schlägt nur nach; einen Katalog, der Nachrichten mehrerer Kataloge
@@ -649,7 +654,7 @@ Der Editor der Werkbank (`Werkbank/wwwroot/editor/`) ist ein Knoten-Editor; was 
   Kataloge an, dann einen ihrer Ausgänge und den Command an ein Aggregat dieser Domäne — es entsteht eine **Übersetzung**, kein Knoten und kein
   Graph der Anwendung (docs/04 §4.4). Ein Graph eines Katalogs steht auf der Fläche, sobald er läuft (eine Übersetzung oder ein Akteur bindet ihn),
   im Band „📚 <Katalog>“ — er gehört keiner Domäne. Er steht **aufgeklappt** (▾/▸ klappt ihn zu, gemerkt in der Ansicht): oben sein Eingang (die
-  Nachricht eines Clients samt den Akteuren, die sie dürfen, bzw. „⚠ kein Akteur“, dazu die Quellarten, die einen dieser Akteure verwirklichen; sonst „offen“) mit „＋ Eingang“, darunter **der
+  Nachricht eines Clients samt den Akteuren, die sie dürfen, bzw. „⚠ kein Akteur“, dazu die Übersetzungen aus Meldungen von Funktionen ohne Eingang; sonst „offen“) mit „＋ Eingang“, darunter **der
   ganze Graph**: seine Knoten auf einer Ebene nebeneinander nach ihrer Tiefe (Teilgraphen aufgefaltet), je Knoten und Auf der Eingang und **jeder
   Fall seines Outputs als Port** (mit Vielfachheit), die Kanten dazwischen. An **jedem** Command-Port — auch an einem Zwischenschritt, der im Graphen
   weiterläuft — dockt „＋ ↦“ eine Übersetzung an (orange, solange ein Ausgang keinen Empfänger hat, CQRS120); „↦ n“ zählt, was schon andockt. Die

@@ -19,7 +19,7 @@ public static class Herkunft
     public static string Von(DecideRegel d) => Hash(new { d.Aggregat, d.Command, d.Ergibt });
     public static string Von(Akteur a) => Hash(new { a.Name, a.Darf, a.Hoert });
     public static string Von(Client c) => Hash(new { c.Name, c.Verkoerpert });
-    public static string Von(App a) => Hash(new { a.Name, a.Client, Quellen = a.Quellen.Select(q => new { q.Name, q.Quellart, q.Uebersetzungen }).ToList() });
+    public static string Von(App a) => Hash(new { a.Name, a.Client });
     public static string Von(Graph g) => Hash(new { g.Name, g.Knoten });
     public static string Von(Uebersetzung u) => Hash(new { u.Name, u.Ein, u.Aus, u.Felder });
     // Eine Funktion: ihre Form, je Eingang (Auf) Eingang und Ausgaben bzw. je gerufene Methode ihre Signatur, der Konstruktor der Klasse und je
@@ -32,8 +32,8 @@ public static class Herkunft
         f.Konstruktor,
         Umsetzungen = f.Umsetzungen.Select(u => new { u.Name, u.Konstruktor }).ToList(),
     });
-    // Eine Quellart: was sie meldet und ihr Konstruktor — der Rumpf von Lausche gehört dem Code.
-    public static string Von(Quellart q) => Hash(new { q.Name, q.Meldet, q.Konstruktor });
+    // Eine Funktion ohne Eingang: was sie meldet und ihr Konstruktor — der Rumpf von Auf gehört dem Code.
+    public static string Von(FunktionOhneEingang q) => Hash(new { q.Name, q.Meldet, q.Konstruktor });
     public static string Von(Faehigkeit f) => Hash(new { f.Name, f.Methode, f.Lesen, f.Rueckgabe, f.Parameter });
     public static string Von(Handle h) => Hash(new { h.Eingang, h.Ueber, h.Faehigkeiten, h.Ausgaenge, h.Rueckgabe });
     public static string Von(Konsument k) => Hash(new { k.MindestensEinmal, k.Basen });
@@ -51,7 +51,7 @@ public static class Herkunft
             Aggregate = m.Aggregate.Select(a => a with { Herkunft = Von(a) }).ToList(),
             Decider = m.Decider.Select(d => d with { Herkunft = Von(d) }).ToList(),
             BausteinFunktionen = m.BausteinFunktionen.Select(f => f with { Herkunft = Von(f) }).ToList(),
-            Quellarten = m.Quellarten.Select(q => q with { Herkunft = Von(q) }).ToList(),
+            OhneEingang = m.OhneEingang.Select(q => q with { Herkunft = Von(q) }).ToList(),
             Akteure = m.Akteure.Select(a => a with { Herkunft = Von(a) }).ToList(),
             Clients = m.Clients.Select(c => c with { Herkunft = Von(c) }).ToList(),
             Apps = m.Apps.Select(a => a with { Herkunft = Von(a) }).ToList(),
@@ -76,7 +76,7 @@ public static class Herkunft
         foreach (var a in m.Aggregate) Pruefe(a.Herkunft, Von(a), $"state {a.Namespace}.{a.Name}");
         foreach (var d in m.Decider) Pruefe(d.Herkunft, Von(d), $"decide {d.Aggregat}.{d.Command}");
         foreach (var f in m.BausteinFunktionen) Pruefe(f.Herkunft, Von(f), $"funktion {f.Namespace}.{f.Name}");
-        foreach (var q in m.Quellarten.Where(q => !q.Framework)) Pruefe(q.Herkunft, Von(q), $"quellart {q.Namespace}.{q.Name}");
+        foreach (var q in m.OhneEingang.Where(q => !q.Framework)) Pruefe(q.Herkunft, Von(q), $"quellart {q.Namespace}.{q.Name}");
         foreach (var a in m.Akteure) Pruefe(a.Herkunft, Von(a), $"akteur {a.Namespace}.{a.Name}");
         foreach (var c in m.Clients) Pruefe(c.Herkunft, Von(c), $"client {c.Namespace}.{c.Name}");
         foreach (var a in m.Apps) Pruefe(a.Herkunft, Von(a), $"app {a.Namespace}.{a.Name}");

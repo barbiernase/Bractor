@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 namespace GraphExtractor;
 
 // Der BESITZ je Karte — die Hierarchie Anwendung → Blöcke → Glieder, nur aus den Signaturen (nie aus Namespace oder Name):
-//   - Blöcke: das Aggregat, die Funktion (mit Eingängen oder gerufen), die Quellart, die Sicht (Anker: das Store-Bündel); dazu Begriffe und Rand der
-//     Anwendung. Eine Meldung gehört der Quellart, die sie meldet.
+//   - Blöcke: das Aggregat, die Funktion (mit Eingängen oder gerufen), die Funktion ohne Eingang, die Sicht (Anker: das Store-Bündel); dazu Begriffe und Rand der
+//     Anwendung. Eine Meldung gehört der Funktion ohne Eingang, die sie meldet.
 //   - Ein Command gehört dem Aggregat, auf das er zielt; was eine Methode zurückgibt, dem Typ der Methode; eine Query dem, dessen Frage sie
 //     nimmt; ein Typ, der nur als Feld bzw. im Konstruktor vorkommt, seinem einzigen Nutzer (mehrere → Begriffe); was von außen kommt
 //     (Befugnis eines Akteurs ohne Erzeuger im Code), dem Rand.
@@ -15,7 +15,7 @@ public sealed partial class Sicht
     public const string Begriffe = "§begriffe";
     public const string Rand = "§rand";
 
-    private static readonly HashSet<string> BlockArten = ["aggregate", "bausteinfunktion", "quellart", "store", "graph"];
+    private static readonly HashSet<string> BlockArten = ["aggregate", "bausteinfunktion", "ohneEingang", "store", "graph"];
 
     /// <summary>Die Graphen (Karten-Ids), die einen Knoten vom Typ <paramref name="typ"/> nennen (generische mit ihrem Typargument).</summary>
     private IEnumerable<string?> GraphenMitKnoten(string typ) => _graphen
@@ -56,10 +56,10 @@ public sealed partial class Sicht
             //   seinen Knoten beisammen. Technik (gerufen) und Knoten mehrerer Graphen bleiben eigene Blöcke der Anwendung.
             case "bausteinfunktion": return IstGerufen(r) ? Anwendung : Einer(n, GraphenMitKnoten(name), leer: Anwendung, mehrdeutig: false);
             case "graph": return Einer(n, GraphenMitKnoten(name).Where(g => g != n.Id), leer: Anwendung, mehrdeutig: false);
-            // Eine Quellart steht in keinem Graphen: ein eigener Block der Anwendung (wie Technik).
-            case "quellart": return Anwendung;
-            // Eine Meldung gehört der Quellart, die sie meldet (Signatur von Lausche) — eine ohne Quellart der Anwendung dem Rand.
-            case "meldung": return Einer(n, MeldendeQuellarten(name).Select(QuellartKarte), leer: Rand);
+            // Eine Funktion ohne Eingang steht in keinem Graphen: ein eigener Block der Anwendung (wie Technik).
+            case "ohneEingang": return Anwendung;
+            // Eine Meldung gehört der Funktion ohne Eingang, die sie meldet (Signatur von Auf) — eine ohne Funktion ohne Eingang der Anwendung dem Rand.
+            case "meldung": return Einer(n, Meldende(name).Select(OhneEingangKarte), leer: Rand);
             case "akteur": case "client": case "app": return Rand;
             case "state": case "decider": case "applier": return AggId(S(r, "aggregat")) ?? Begriffe;
             case "handle": return n.Besitzer?.Id ?? Begriffe;
@@ -134,7 +134,7 @@ public sealed partial class Sicht
         foreach (var f in _bausteinFunktionen.Where(f => Felder(f, "konstruktor") || Alle(f["umsetzungen"]).Any(u => Felder(u, "konstruktor"))
                                                          || Alle(f["methoden"]).Any(m => Nutzt(S(m, "rueckgabe")) || Felder(m, "parameter"))))
             nutzer.Add("fb:" + S(f, "_id"));
-        foreach (var q in _quellarten.Where(q => !B(q, "framework") && Felder(q, "konstruktor"))) nutzer.Add("qa:" + S(q, "_id"));
+        foreach (var q in _ohneEingang.Where(q => !B(q, "framework") && Felder(q, "konstruktor"))) nutzer.Add("oe:" + S(q, "_id"));
         foreach (var st in _stores.Where(s => Alle(s["writeFns"]).Concat(Alle(s["readFns"])).Any(f => Felder(f, "params") || Nutzt(S(f["sig"], "rueckgabe")))))
             nutzer.Add("sto:" + S(st, "_id"));
         return Einer(n, nutzer, mehrdeutig: false);

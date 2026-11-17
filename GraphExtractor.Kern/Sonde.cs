@@ -19,8 +19,8 @@ namespace GraphExtractor;
 /// drei Klassen — und ALLE allgemeinen Primitive des Funktionsmodells (Plan „Commands und Funktionsgraphen“): Funktionen als Klassen (Technik als
 /// Schnittstelle und als Klasse, Konfig-Record, Zustand, Lese-Fähigkeit, Strom, Antwort auf den eigenen Command), Graphen mit jedem Muster aus
 /// Entscheidung 5 (Folge, Fork, Wahl, Join, Je + Sammeln, Rennen, Warten mit Frist), Graph im Graphen, eine generische Funktion mit Typargument als
-/// Knoten, Quellarten (eine eigene mit Konfig, Zustand und Technik, eine aus dem Katalog des Frameworks) mit ihren Meldungen und den Übersetzungen der
-/// Akteur-Seite, die Akteure verwirklichen (aus der Meldung ein Kopf-Command, den der Akteur darf), Commands ohne Ziel von Akteuren an einen Graph-Kopf,
+/// Knoten, Funktionen ohne Eingang (eine eigene mit Konfig, Zustand und Technik, eine aus dem Katalog des Frameworks) mit ihren Meldungen und den Übersetzungen, die
+/// aus einer Meldung einen Kopf-Command machen, den ein Akteur darf, Commands ohne Ziel von Akteuren an einen Graph-Kopf,
 /// Reaktionen (ein Akteur hört ein Fakt und darf den Command, der folgt — ein Decide gibt nur Fakten aus), Clients als Records, Hinweise nur als Ausgaben.
 ///
 /// Dazu Bausteine, die im Editor GEZEICHNET werden (<c>Sonde/Gezeichnet.gesten.json</c>: neuer Store mit einer im Panel benannten
@@ -300,7 +300,7 @@ public static class Sonde
                 z.Add($"frage {S(a, "name")}.{S(f, "query")} -> {string.Join("|", A(f, "antworten").Select(x => (string?)x))}");
         string Konstruktor(JsonNode? n) => "(" + string.Join(", ", A(n, "konstruktor").Select(p => $"{S(p, "name")}:{S(p, "typ")}")) + ")";
         // Funktionen (Entscheidung 4): eine Klasse mit typisierten Ports — Konstruktor (Technik, Konfig, Zustand), je Auf seine eine Nachricht
-        //   (GR-EINGANG), Herkunft, Lese-Fähigkeiten und die Ausgaben (Strom). Eine Funktion lauscht nie — das tut eine Quellart.
+        //   (GR-EINGANG), Herkunft, Lese-Fähigkeiten und die Ausgaben (Strom). Was draußen geschieht, meldet eine Funktion ohne Eingang.
         bool Gerufen(JsonNode f) => A(f, "methoden").Any() && !A(f, "eingaenge").Any();
         string Ausgaben(JsonNode e, string feld = "ausgaben") => A(e, feld).Any() ? string.Join("; ", A(e, feld).Select(x => (string?)x)) : "nichts";
         foreach (var f in A(b, "bausteinFunktionen").Where(Sonde).Where(f => !Gerufen(f)))
@@ -312,8 +312,8 @@ public static class Sonde
                     + (A(e, "faehigkeiten").Any() ? " liest " + string.Join(", ", A(e, "faehigkeiten").Select(p => $"{S(p, "typ")} {S(p, "name")}")) : "")
                     + " -> " + (e["strom"]?.GetValue<bool>() == true ? "strom " : "") + Ausgaben(e))));
         // Funktionen ohne Eingang (docs/04 §4.7): Konstruktor (Konfig, Zustand, Technik) und was ihr Auf meldet; nie ein Knoten.
-        foreach (var q in A(b, "quellarten").Where(Sonde))
-            z.Add($"quellart {S(q, "namespace")}.{S(q, "name")}{Konstruktor(q)}" + (q["zustand"] is { } zu ? $" zustand={zu}" : "")
+        foreach (var q in A(b, "ohneEingang").Where(Sonde))
+            z.Add($"ohneEingang {S(q, "namespace")}.{S(q, "name")}{Konstruktor(q)}" + (q["zustand"] is { } zu ? $" zustand={zu}" : "")
                   + (q["katalog"] is { } ka ? $" katalog={ka}" : "")
                   + (q["annahme"]?.GetValue<bool>() == true ? $" | Annahme -> {Ausgaben(q, "meldet")}" : $" | Auf -> strom {Ausgaben(q, "meldet")}"));
         // Technik (docs/06 §6.5, ohne Marker: was der Konstruktor einer Funktion nimmt): Klasse oder Schnittstelle, Signatur (Methoden) und Umsetzungen.
@@ -364,7 +364,7 @@ public static class Sonde
         // Clients (docs/konzept-akteure.md §4): ein Record, der nur nennt, wen er verkörpert (was über seine Leitung geht, sagen die Akteur-Zeilen).
         foreach (var c in A(b, "clients").Where(Sonde))
             z.Add($"client {S(c, "namespace")}.{S(c, "name")} | verkoerpert {Namen(c, "verkoerpert")}");
-        // Apps (docs/10 E18): welchen Client sie umsetzt, je Parameter eine Quelle (Quellart, Übersetzungen aus [Uebersetzt<U>]).
+        // Apps (docs/10 E18): welchen Client sie umsetzt (ein Record ohne Parameter).
         foreach (var ap in A(b, "apps").Where(Sonde))
             z.Add($"app {S(ap, "namespace")}.{S(ap, "name")} | client {S(ap, "client")} | quellen "
                 + (A(ap, "quellen").Any() ? string.Join(", ", A(ap, "quellen").Select(q => $"{S(q, "name")}:{S(q, "quellart")}[{string.Join("+", A(q, "uebersetzungen").Select(u => (string?)u))}]")) : "-"));
@@ -381,7 +381,7 @@ public static class Sonde
                 z.Add($"kante {S(g, "name")} | {S(k, "von")} -{S(k, "typ")}-> {S(k, "nach")}");
         }
         // Übersetzungen (docs/04 §4.4): ihre Verdrahtung (Ziel=Feld der Quelle) und je Parameter von TAus seine Quelle und Regel — was die ↦-Karte
-        //   zeigt; eine der Akteur-Seite (ihre Quelle ist eine Meldung) trägt „akteurseite“.
+        //   zeigt — auch eine, deren Quelle eine Meldung ist (eine Art Übersetzung).
         foreach (var u in A(b, "uebersetzungen").Where(Sonde))
             z.Add($"uebersetzung {S(u, "namespace")}.{S(u, "name")} | {S(u, "ein")} -> {S(u, "aus")}"
                   + (A(u, "felder").Any() ? $" [Feld {string.Join("+", A(u, "felder").Select(f => S(f, "ziel") + "=" + S(f, "quelle")))}]" : "") + " | "
@@ -404,11 +404,11 @@ public static class Sonde
             z.Add($"sicht {S(k.Ref, "namespace")}.{k.Name} {k.Art} domaene={sicht.Domaene(k)} block={sicht.Block(k)}"
                   + (sicht.Inseln.Contains(k.Id) ? " insel" : ""));
 
-        // Die Verwirklichung (docs/04 §4.7): je Akteur der Sonde die Quellarten (auch die des Frameworks), die ihn über eine Übersetzung der Akteur-Seite
-        //   verwirklichen können — aus den Typen (Meldung ↦ eine Nachricht seines IDarf), wie die Sicht sie dem Editor gibt.
-        foreach (var q in A(b, "quellarten").OfType<JsonObject>())
-            foreach (var (ak, us) in sicht.Verwirklicht(q).Where(x => Sonde(x.Akteur)))
-                z.Add($"verwirklicht {S(ak, "namespace")}.{S(ak, "name")} <- {S(q, "name")}{(q["framework"]?.GetValue<bool>() == true ? " (framework)" : "")}"
+        // Für wen hinein (docs/04 §4.7): je Akteur der Sonde die Funktionen ohne Eingang (auch die des Frameworks), deren Meldung eine Übersetzung in eine
+        //   Nachricht seines IDarf macht — aus den Typen, wie die Sicht sie dem Editor gibt.
+        foreach (var q in A(b, "ohneEingang").OfType<JsonObject>())
+            foreach (var (ak, us) in sicht.HineinFuer(q).Where(x => Sonde(x.Akteur)))
+                z.Add($"hinein {S(ak, "namespace")}.{S(ak, "name")} <- {S(q, "name")}{(q["framework"]?.GetValue<bool>() == true ? " (framework)" : "")}"
                       + $"{(q["annahme"]?.GetValue<bool>() == true ? " annahme" : "")} | "
                       + string.Join(", ", us.Select(u => S(u, "name"))));
 

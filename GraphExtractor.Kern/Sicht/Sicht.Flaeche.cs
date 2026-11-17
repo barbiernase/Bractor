@@ -3,11 +3,11 @@ using DomainEditor;
 
 namespace GraphExtractor;
 
-// Die FLÄCHE der Werkbank (docs/10 §10.9): acht Spalten in der Reihenfolge des Ablaufs — die Rechner mit ihren App-Instanzen (je Umgebung, Konfig),
+// Die FLÄCHE der Werkbank (docs/10 §10.9): acht Spalten in der Reihenfolge des Ablaufs — die Rechner mit ihren Instanzen (Apps und Funktionen ohne
+//   Eingang, je Umgebung, Konfig),
 //   die Clients, was Akteure hineingeben, Graphen, Übersetzungen, Aggregate, Projektionen, was zu Akteuren kommt —, die Domänen als Bänder über die
-//   mittleren Spalten, Nachrichten als Ports an den Karten und Kanten von Port zu Port mit ihrer Art. Eine Quelle ist kein Knoten eines Graphen: sie ist
-//   ein Parameter einer App und läuft mit deren Instanz auf ihrem Rechner (Sicht.Clients.cs); ihre Übersetzung der Akteur-Seite macht aus der Meldung, was
-//   ein Akteur des Clients darf.
+//   mittleren Spalten, Nachrichten als Ports an den Karten und Kanten von Port zu Port mit ihrer Art. Eine Funktion ohne Eingang ist kein Knoten eines
+//   Graphen: sie läuft als Instanz auf ihrem Rechner (Sicht.Clients.cs); eine Übersetzung in der Spalte Übersetzungen macht aus ihrer Meldung den Command.
 //   Gerechnet nur aus dem Board (Code-Fakten) und den Umgebungen (Konfig); der Editor ordnet innerhalb der Zellen an.
 public sealed partial class Sicht
 {
@@ -49,7 +49,7 @@ public sealed partial class Sicht
     {
         if (IstFrist(typ)) return "frist";
         // Eine Meldung des Frameworks (DateiGefunden, Takt, Aufruf) ist kein Record der Anwendung — sie ist, was eine Funktion ohne Eingang meldet.
-        if (RecByName(Basis(typ)) == null && MeldendeQuellarten(Basis(typ)).Any()) return "meldung";
+        if (RecByName(Basis(typ)) == null && Meldende(Basis(typ)).Any()) return "meldung";
         return S(RecByName(Basis(typ)), "kind") switch
         {
             "event" => "event",
@@ -77,8 +77,8 @@ public sealed partial class Sicht
     }
     /// <summary>
     /// Steht der Graph auf der Fläche? Ein Graph gehört keinem anderen Graphen (sonst steht er in dessen Komposition), und liegt er in einem Katalog,
-    /// bindet die Anwendung ihn an (docs/04 §4.4): eine Übersetzung nimmt einen seiner Ausgänge oder gibt an seinen Kopf (auch eine der Akteur-Seite,
-    /// die aus der Meldung einer Quellart seinen Kopf-Command macht), oder ein Akteur gibt an seinen Kopf. Ein Graph ohne Anbindung ist eine Blaupause im
+    /// bindet die Anwendung ihn an (docs/04 §4.4): eine Übersetzung nimmt einen seiner Ausgänge oder gibt an seinen Kopf (auch eine, die aus der
+    /// Meldung einer Funktion ohne Eingang seinen Kopf-Command macht), oder ein Akteur gibt an seinen Kopf. Ein Graph ohne Anbindung ist eine Blaupause im
     /// Katalog-Modal.
     /// </summary>
     private bool AufFlaeche(JsonObject g)
@@ -172,13 +172,15 @@ public sealed partial class Sicht
         }
         // ③ Übersetzungen der Domänen (docs/04 §4.4): je Record eine Karte im Band ihrer Domäne — der des Aggregats, an das sie schreibt
         //   bzw. dessen Antwort sie nimmt, sonst der ihres Namespace. Die Kanten folgen dem Typ: von dem Graphen, der TEin ausgibt (bzw. vom Akteur, der
-        //   es gibt, vom Aggregat, das so antwortet), zu dem, der TAus nimmt. Eine Übersetzung der Akteur-Seite steht nicht hier: sie verwirklicht einen
-        //   Akteur (aus der Meldung einer Quellart wird, was er darf) und gehört zu ihm — auf der Fläche gibt der Akteur, was er darf.
+        //   es gibt, vom Aggregat, das so antwortet), zu dem, der TAus nimmt; aus der Meldung einer Funktion ohne
+        //   Eingang führt die Kante von der Instanz auf ihrem Rechner (Sicht.Clients.cs).
         foreach (var u in _uebersetzungen)
         {
             var uid = "ue:" + S(u, "_id");
             var (ein, aus) = (S(u, "ein"), S(u, "aus"));
-            var band = AggDomaene(RecordAgg(aus)) ?? (Sorte(ein) == "event" ? AggDomaene(RecordAgg(ein)) : null) ?? BandVon(uid);
+            var band = AggDomaene(RecordAgg(aus)) ?? (Sorte(ein) == "event" ? AggDomaene(RecordAgg(ein)) : null)
+                       ?? _graphen.Where(AufFlaeche).Where(g => L(g, "koepfe").Any(t => Basis(t) == Basis(aus))).Select(GraphBand).FirstOrDefault(b => b != null)
+                       ?? BandVon(uid);
             karten.Add(new(uid, uid, "uebersetzung", S(u, "name"), "uebersetzungen", band, null,
                 [new FlaechenPort(ein, "ein", Sorte(ein), false), new FlaechenPort(aus, "aus", Sorte(aus), false)]));
             flaecheVon[uid] = uid;
@@ -363,7 +365,8 @@ public sealed partial class Sicht
     /// <summary>
     /// Was an einen „＋“ der Fläche passt — je Start (<c>event|Karte</c>, <c>uebersetzen|Typ</c>) die Ports <c>Karte|Richtung|Typ</c>, die die
     /// Grammatik dort erlaubt und die noch nicht verbunden sind: eine Projektion nimmt ein Event vom Aggregat, das es entscheidet; ein Command ohne
-    /// Ziel wird in einen Command an einem Aggregat übersetzt (GR-UEBERSETZUNG).
+    /// Ziel wird in einen Command an einem Aggregat übersetzt (GR-UEBERSETZUNG); eine Meldung einer Funktion ohne Eingang in einen Command an einem
+    /// Aggregat oder an den Kopf eines Graphen (docs/04 §4.7).
     /// </summary>
     private JsonObject Anschluss(FlaechenBild f)
     {
@@ -385,6 +388,13 @@ public sealed partial class Sicht
             var schon = _uebersetzungen.Where(u => Basis(S(u, "ein")) == t).Select(u => Basis(S(u, "aus"))).ToHashSet(StringComparer.Ordinal);
             o["uebersetzen|" + t] = Arr(Ports("ein").Where(x => x.K.Art == "aggregate" && GrSorte(Basis(x.P.Typ)) == Grammatik.Command
                     && RecordAgg(Basis(x.P.Typ)).Length > 0 && !schon.Contains(Basis(x.P.Typ)))
+                .Select(x => Key(x.K, x.P)).Distinct());
+        }
+        foreach (var t in _ohneEingang.SelectMany(Meldet).Select(Basis).Distinct(StringComparer.Ordinal))
+        {
+            var schon = _uebersetzungen.Where(u => Basis(S(u, "ein")) == t).Select(u => Basis(S(u, "aus"))).ToHashSet(StringComparer.Ordinal);
+            o["uebersetzen|" + t] = Arr(Ports("ein").Where(x => GrSorte(Basis(x.P.Typ)) == Grammatik.Command && !schon.Contains(Basis(x.P.Typ))
+                    && (x.K.Art == "aggregate" && RecordAgg(Basis(x.P.Typ)).Length > 0 || x.K.Art == "graph" && RecordAgg(Basis(x.P.Typ)).Length == 0))
                 .Select(x => Key(x.K, x.P)).Distinct());
         }
         return o;

@@ -78,7 +78,7 @@ services:
     image: cqrs-host-grpc:mn
     environment:
       <<: *cluster-env
-      CQRS_RECHNER: grpc1   # die Bildaufbereitung läuft hier (umgebungen/multinode); die Quellen der App-Instanzen auf grpc1 trägt rechnerdienst-grpc1
+      CQRS_RECHNER: grpc1   # die Bildaufbereitung läuft hier (umgebungen/multinode); die Instanzen der Funktionen ohne Eingang auf grpc1 lässt rechnerdienst-grpc1 laufen
     ports:
       - "127.0.0.1:5001:5001"   # nur grpc1 nach außen (h2c) — für optionale externe Checks
       - "127.0.0.1:5002:5002"   # Einblick-Port (HTTP/1.1): /health
@@ -113,7 +113,7 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # Der RECHNERDIENST des Rechners grpc1 (docs/10 E18): trägt die Quellen der App-Instanzen auf grpc1 (linie1: der Dateiwächter auf
+  # Der RECHNERDIENST des Rechners grpc1 (docs/10 E18): lässt die Instanzen der Funktionen ohne Eingang auf grpc1 laufen (linie1: der Dateiwächter auf
   #   /data/input) und gibt über die Leitung hinein — an das Backend unter grpc1:5001, mit dem Token der Instanz. Kein Cluster, kein Marten.
   rechnerdienst-grpc1:
     build:

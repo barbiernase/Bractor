@@ -214,7 +214,7 @@ public class SichtTests
         Ports(F("Messwertannahme")).Should().Be("NimmMesswert", "am Kopf der Messkette nimmt sie einen Command des Katalogs, keine Meldung");
         // Eine Funktion ohne Eingang steht in einer eigenen Liste mit dem, was sie meldet, und ihrem Konstruktor (Konfig, Technik).
         (board["bausteinFunktionen"] as JsonArray)!.OfType<JsonObject>().Should().NotContain(x => (string?)x["name"] == "Sensorabfrage");
-        var q = (board["quellarten"] as JsonArray)!.OfType<JsonObject>().Single(x => (string?)x["name"] == "Sensorabfrage");
+        var q = (board["ohneEingang"] as JsonArray)!.OfType<JsonObject>().Single(x => (string?)x["name"] == "Sensorabfrage");
         q["meldet"]!.AsArray().Select(x => (string?)x).Should().Equal("Rohwert");
         q["zustand"].Should().BeNull("eine Funktion ohne Eingang hat keinen gesicherten Zustand — was sie zählt, merkt sie sich selbst");
         q["konfigs"]!.AsArray().OfType<JsonObject>().Select(k => (string?)k["record"]).Should().Equal("SensorabfrageKonfig");
@@ -225,10 +225,10 @@ public class SichtTests
         (board["uebersetzungen"] as JsonArray)!.OfType<JsonObject>().Single(x => (string?)x["name"] == "Rohwert_NimmMesswert_1")
             .ContainsKey("akteurSeite").Should().BeFalse("es gibt nur eine Art Übersetzung");
         // In der Sicht: eine Karte der Funktion ohne Eingang, ihr gehört die Meldung, und das Sensornetz darf, was ihre Übersetzung macht.
-        var qa = "qa:" + (string)q["_id"]!;
-        Karte(board, qa)["art"]!.GetValue<string>().Should().Be("quellart");
-        board["sicht"]!["besitz"]!["rec:Rohwert"]!.GetValue<string>().Should().Be(qa);
-        Karte(board, qa)["akteure"]!.AsArray().Select(x => (string?)x).Should().Equal("Sensornetz");
+        var oe = "oe:" + (string)q["_id"]!;
+        Karte(board, oe)["art"]!.GetValue<string>().Should().Be("ohneEingang");
+        board["sicht"]!["besitz"]!["rec:Rohwert"]!.GetValue<string>().Should().Be(oe);
+        Karte(board, oe)["akteure"]!.AsArray().Select(x => (string?)x).Should().Equal("Sensornetz");
     }
 
     // ── Die Fläche in acht Spalten und die Komposition eines Graphen (docs/10 §10.9) ──
@@ -266,7 +266,7 @@ public class SichtTests
         var dateiannahme = "gr:" + Id(board, "graphen", "name", "Dateiannahme");
         var sensornetz = "akt:" + Id(board, "akteure", "name", "Sensornetz");
         var ablage = "akt:" + Id(board, "akteure", "name", "Ablage");
-        karten.Should().NotContain(k => (string?)k["art"] == "quelle" || (string?)k["art"] == "quellart");
+        karten.Should().NotContain(k => (string?)k["art"] == "quelle" || (string?)k["art"] == "ohneEingang");
         ((string?)K("ue:" + Id(board, "uebersetzungen", "name", "Rohwert_NimmMesswert_1"))["spalte"]).Should().Be("uebersetzungen");
         Ports(K(messkette)).Should().Contain("◀NimmMesswert");
         ((string?)K(messkette)["band"]).Should().NotBeNull();
@@ -331,9 +331,9 @@ public class SichtTests
         // Wer an den Kopf gibt: der Akteur, der den Kopf-Command darf, und die Funktion ohne Eingang, deren Meldung eine Übersetzung zu ihm macht.
         var geben = messkette["geben"]!.AsArray().OfType<JsonObject>().Single(x => (string?)x["typ"] == "NimmMesswert");
         geben["akteure"]!.AsArray().Select(x => (string?)x).Should().Equal("Sensornetz");
-        var verw = geben["verwirklichungen"]!.AsArray().OfType<JsonObject>().Single();
-        ((string?)verw["uebersetzung"]).Should().Be("Rohwert_NimmMesswert_1");
-        verw["quellarten"]!.AsArray().Select(x => (string?)x).Should().Equal("Sensorabfrage");
+        var meldung = geben["meldungen"]!.AsArray().OfType<JsonObject>().Single();
+        ((string?)meldung["uebersetzung"]).Should().Be("Rohwert_NimmMesswert_1");
+        meldung["ohneEingang"]!.AsArray().Select(x => (string?)x).Should().Equal("Sensorabfrage");
         Kompo("Messwertaufbereitung")["eltern"]!.AsArray().Select(x => (string?)x).Should().Equal("gr:" + Id(board, "graphen", "name", "Messkette"));
         // Technik mit ihren Umsetzungen am Knoten, Lese-Fähigkeiten als „liest“.
         var pruefer = Knoten(Kompo("Seitenpruefungslauf")).Single(k => (string?)k["name"] == "Pruefer");
@@ -351,9 +351,9 @@ public class SichtTests
         bk["technik"]!.AsArray().OfType<JsonObject>().Should().Contain(t => (string?)t["name"] == "ISeitenleser");
         bk["konfig"]!.AsArray().OfType<JsonObject>().Should().Contain(c => (string?)c["name"] == "GutachtenKonfig");
         // Die Funktionen ohne Eingang im Baukasten (statt des Katalogs des Frameworks): was sie melden und für wen; ihre Konfig nutzt die Funktion.
-        var sensorabfrage = bk["quellarten"]!.AsArray().OfType<JsonObject>().Single(q => (string?)q["name"] == "Sensorabfrage");
+        var sensorabfrage = bk["ohneEingang"]!.AsArray().OfType<JsonObject>().Single(q => (string?)q["name"] == "Sensorabfrage");
         sensorabfrage["meldet"]!.AsArray().Select(x => (string?)x).Should().Equal("Rohwert");
-        sensorabfrage["verwirklicht"]!.AsArray().OfType<JsonObject>().Select(x => (string?)x["akteur"]).Should().Equal("Sensornetz");
+        sensorabfrage["fuer"]!.AsArray().OfType<JsonObject>().Select(x => (string?)x["akteur"]).Should().Equal("Sensornetz");
         bk.ContainsKey("katalog").Should().BeFalse();
         bk["konfig"]!.AsArray().OfType<JsonObject>().Single(c => (string?)c["name"] == "SensorabfrageKonfig")["genutztVon"]!.AsArray()
             .Select(x => (string?)x).Should().Equal((string?)sensorabfrage["karte"]);

@@ -86,10 +86,10 @@ public sealed class Nachrichtenfluss
         foreach (var ap in m.Applier.Where(a => a.Aggregat.Length > 0))
             K(N(ap.Event, null, null), B("agg", Grammatik.Aggregat, ap.Aggregat, aggNs.GetValueOrDefault(ap.Aggregat)), ap.Event);
 
-        // Quellart (docs/04 §4.7): Quellart → was sie meldet (nur die Signatur von Lausche); die des Frameworks liegen außerhalb der Anwendung.
-        foreach (var q in m.Quellarten.Where(q => !q.Framework))
+        // Funktion ohne Eingang (docs/04 §4.7): Funktion ohne Eingang → was sie meldet (nur die Signatur von Auf); die des Frameworks liegen außerhalb der Anwendung.
+        foreach (var q in m.OhneEingang.Where(q => !q.Framework))
         {
-            var qid = B("qa", Grammatik.Quellart, q.Name, q.Namespace);
+            var qid = B("oe", Grammatik.OhneEingang, q.Name, q.Namespace);
             foreach (var x in q.Meldet) K(qid, N(x, Grammatik.Meldung, q.Namespace));
         }
 
@@ -161,14 +161,14 @@ public sealed class Nachrichtenfluss
                 else K(aid, N(d, null, null));
         }
 
-        // Außenwelt: Commands/Queries ohne internen Erzeuger (Client), Meldungen ohne Quellart der Anwendung.
+        // Außenwelt: Commands/Queries ohne internen Erzeuger (Client), Meldungen ohne Funktion ohne Eingang der Anwendung.
         foreach (var n in knoten.Values.Where(n => n.Art == "nachricht").ToList())
         {
             var erzeugt = kanten.Any(k => k.Nach == n.Id);
             var aussen = n.Sorte switch
             {
                 Grammatik.Command or Grammatik.Query => !erzeugt,
-                // Eine Meldung ohne Quellart der Anwendung (eine des Frameworks) kommt von außen.
+                // Eine Meldung ohne Funktion ohne Eingang der Anwendung (eine des Frameworks) kommt von außen.
                 Grammatik.Meldung => !erzeugt,
                 _ => false,
             };

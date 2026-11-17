@@ -30,7 +30,7 @@ public static class Strukturort
             Aggregate = m.Aggregate.Select(a => a.Datei != null ? a : a with { Namespace = Ns(a.Namespace, P.Rolle.Schreibseite) }).ToList(),
             Enums = m.Enums.Select(e => e.Datei != null ? e : e with { Namespace = Flach(e.Namespace) }).ToList(),
             BausteinFunktionen = m.BausteinFunktionen.Select(f => f.Datei != null ? f : f with { Namespace = Flach(f.Namespace) }).ToList(),
-            Quellarten = m.Quellarten.Select(q => q.Datei != null || q.Framework ? q : q with { Namespace = Flach(q.Namespace) }).ToList(),
+            OhneEingang = m.OhneEingang.Select(q => q.Datei != null || q.Framework ? q : q with { Namespace = Flach(q.Namespace) }).ToList(),
             Graphen = m.Graphen.Select(g => g.Datei != null ? g : g with { Namespace = Flach(g.Namespace) }).ToList(),
             Akteure = m.Akteure.Select(a => a.Datei != null ? a : a with { Namespace = Ns(a.Namespace, P.Rolle.Akteure) }).ToList(),
             Clients = m.Clients.Select(c => c.Datei != null ? c : c with { Namespace = Ns(c.Namespace, P.Rolle.Akteure) }).ToList(),
@@ -38,7 +38,7 @@ public static class Strukturort
             // Eine neue Übersetzung im Bereich einer Domäne: bei den Übersetzungen der Anwendung im selben Bereich (die Domäne bleibt rein) — auch eine,
             //   deren Quelle eine Meldung ist (docs/04 §4.7).
             Uebersetzungen = m.Uebersetzungen.Select(u => u.Datei != null ? u
-                : u with { Namespace = Ns(u.Namespace, P.Rolle.Uebersetzungen) }).ToList(),
+                : u with { Namespace = UebersetzungsNs(u.Namespace, wurzel) }).ToList(),
             Lesen = lesen == null ? null : lesen with
             {
                 Stores = lesen.Stores.Select(s => (s.Datei != null ? s : s with { Namespace = Ns(s.Namespace, P.Rolle.Leseseite) }) with
@@ -69,6 +69,17 @@ public static class Strukturort
         }
         return null;
     }
+
+    /// <summary>
+    /// Der Namespace einer neuen Übersetzung, die den Namespace ihres Ziels mitbringt: der Bereich der Domäne (<c>Domain.ImagePair</c> →
+    /// <c>Domain.Uebersetzungen.ImagePair</c>); ist das Ziel ein Command eines Katalogs (der Kopf eines Graphen), der Name des Katalogs als Bereich
+    /// (<c>Bildvorschau.Katalog</c> → <c>Domain.Uebersetzungen.Bildvorschau</c>) — eine Übersetzung liegt nie in einem Katalog.
+    /// </summary>
+    public static string UebersetzungsNs(string ns, string wurzel = P.StandardWurzel) =>
+        Ziel(ns, P.Rolle.Uebersetzungen, wurzel)
+        ?? (P.KatalogVon(ns) is { } kat
+            ? P.Namespace(P.Projekt(wurzel, P.Rolle.Uebersetzungen), kat[..^P.Katalog.Suffix.Length])
+            : ns);
 
     /// <summary>Ein Namespace in einem Katalog liegt flach: genau der Katalog (docs/07 §7.3); jeder andere bleibt.</summary>
     public static string Flach(string ns) => P.KatalogVon(ns) ?? ns;

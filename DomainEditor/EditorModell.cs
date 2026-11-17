@@ -37,11 +37,11 @@ public sealed record EditorModell
     /// </summary>
     public IReadOnlyList<BausteinFunktion> BausteinFunktionen { get; init; } = [];
     /// <summary>
-    /// Quellarten (<c>IQuellart</c>, docs/04 §4.7): Klassen mit <c>Lausche</c>, die je Element eine Meldung (<c>IMeldung</c>) melden — die der Anwendung
-    /// (in einem Katalog) und die des Frameworks (<see cref="Quellart.Framework"/>, nur gelesen). Nie ein Knoten eines Graphen: ein Akteur verwirklicht
-    /// sich mit ihr über eine Übersetzung der Akteur-Seite, laufen tut sie als Quelle einer App (Parameter ihres Records) mit deren Instanzen.
+    /// Funktionen ohne Eingang (docs/04 §4.7): Funktionen mit <c>Auf(CancellationToken)</c> bzw. Annahmen, die je Element eine Meldung (<c>IMeldung</c>) melden — die der Anwendung
+    /// (in einem Katalog) und die des Frameworks (<see cref="FunktionOhneEingang.Framework"/>, nur gelesen). Nie ein Knoten eines Graphen: sie läuft als Instanz
+    /// auf einem Rechner (umgebungen/&lt;name&gt;/funktionen/), eine Übersetzung macht aus ihrer Meldung einen Command.
     /// </summary>
-    public IReadOnlyList<Quellart> Quellarten { get; init; } = [];
+    public IReadOnlyList<FunktionOhneEingang> OhneEingang { get; init; } = [];
     /// <summary>
     /// Akteure (<c>docs/konzept-akteure.md</c>): wer draußen steht — je Akteur, was er hineingibt (<c>IDarf&lt;T&gt;</c>: Commands, Queries,
     /// Hinweise) und was zu ihm kommt (<c>IHoert&lt;T&gt;</c>: ein Command ohne Ziel ist Arbeit, ein Event oder Hinweis Kenntnis).
@@ -54,7 +54,7 @@ public sealed record EditorModell
     public IReadOnlyList<Client> Clients { get; init; } = [];
     /// <summary>
     /// Apps (docs/10 E18): die konkrete Software, die einen Client umsetzt — je App ein Record (<c>record X(…) : IApp&lt;Client&gt;</c>):
-    /// ihr Client und ihre Quellen (Parameter: Quellart mit <c>[Uebersetzt&lt;U&gt;]</c>). Ihr Vertrag ist der ihres Clients ohne die Ziele ihrer Quellen.
+    /// ihr Client (ein Record ohne Parameter). Ihr Vertrag ist der ihres Clients.
     /// </summary>
     public IReadOnlyList<App> Apps { get; init; } = [];
     /// <summary>
@@ -101,7 +101,7 @@ public static class RecordArt
     public const string Antwort = "queryresponse";  // : IQueryResponse → Responses.cs
     public const string ReadModel = "readmodel";    // : IReadModel → ReadModels.cs
     public const string Konfig = "konfig";          // reiner Record, per Ctor in eine Funktion bzw. ihre Umsetzung injiziert → Konfigs.cs
-    public const string Meldung = "meldung";        // : IMeldung — was eine Quellart meldet (kein Command) → Meldungen.cs im Katalog
+    public const string Meldung = "meldung";        // : IMeldung — was eine Funktion ohne Eingang meldet (kein Command) → Meldungen.cs im Katalog
 
     public static readonly IReadOnlyList<string> Alle = [Command, Event, Rejection, ValueObject, Query, Antwort, ReadModel, Konfig, Meldung];
 }
@@ -288,8 +288,8 @@ public sealed record ApplyRegel
 
 /// <summary>
 /// Eine Funktion (eine Klasse mit typisierten Ports, Entscheidung 4) — mit Eingängen (je <c>Auf</c> die Signatur); oder Technik (Schnittstelle oder
-/// Klasse im Konstruktor einer Funktion bzw. Quellart, ohne Marker): ihre <see cref="Methoden"/> und Umsetzungen. Eine Funktion lauscht nie — das
-/// tut eine <see cref="Quellart"/>.
+/// Klasse im Konstruktor einer Funktion bzw. Funktion ohne Eingang, ohne Marker): ihre <see cref="Methoden"/> und Umsetzungen. Eine Funktion mit Eingang meldet nie, was draußen geschieht — das
+/// tut eine <see cref="FunktionOhneEingang"/>.
 /// </summary>
 public sealed record BausteinFunktion
 {
@@ -313,26 +313,38 @@ public sealed record BausteinFunktion
 }
 
 /// <summary>
-/// Eine QUELLART (<c>public sealed class X(Konfig, Technik…) : IQuellart</c> mit <c>Lausche(CancellationToken)</c>, oder eine Annahme
+/// Eine FUNKTION OHNE EINGANG (<c>public sealed class X(Konfig, Technik…) : IFunktion</c> mit <c>Auf(CancellationToken)</c>, oder eine Annahme
 /// <c>: IAnnahme&lt;Aufruf&gt;</c>, docs/04 §4.7): was sie
 /// meldet (<see cref="Meldet"/>, Meldungen mit <c>IMeldung</c>) und ihr Konstruktor. Sie liegt in einem Katalog (die des Frameworks in <c>Core/Katalog</c>),
-/// nie in einem Graphen; welche Akteure sie verwirklichen kann, folgt aus den Übersetzungen der Akteur-Seite.
+/// nie in einem Graphen; für welche Akteure sie hineingeben kann, folgt aus den Übersetzungen ihrer Meldungen.
 /// </summary>
-public sealed record Quellart
+/// <summary>Eine Meldung des Frameworks mit ihren Feldern (Name, Typ wie geschrieben).</summary>
+public sealed record Meldungsform
+{
+    public required string Name { get; init; }
+    public IReadOnlyList<Feld> Felder { get; init; } = [];
+}
+
+public sealed record FunktionOhneEingang
 {
     public required string Name { get; init; }
     public required string Namespace { get; init; }
-    /// <summary>Was sie meldet (einfache Namen der Meldungen) — aus der Signatur von <c>Lausche</c> bzw. dem Typargument von <c>IAnnahme</c>.</summary>
+    /// <summary>Was sie meldet (einfache Namen der Meldungen) — aus der Signatur von <c>Auf</c> bzw. dem Typargument von <c>IAnnahme</c>.</summary>
     public IReadOnlyList<string> Meldet { get; init; } = [];
     /// <summary>
-    /// Eine ANNEHMENDE Quellart (<c>IAnnahme&lt;TMeldung&gt;</c>, der Webhook): sie lauscht nicht — der Rechnerdienst ihrer App-Instanz nimmt ihre
+    /// Nur aus dem Framework: je Meldung ihre Felder (sie ist kein Record der Anwendung) — die Quelle, aus der der Editor eine neue Übersetzung vorbelegt.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Meldungsform>? Meldungen { get; init; }
+    /// <summary>
+    /// Eine ANNEHMENDE Funktion ohne Eingang (<c>IAnnahme&lt;TMeldung&gt;</c>, der Webhook): sie rechnet nicht — der Rechnerdienst ihrer Instanz nimmt ihre
     /// Meldungen auf dem Port der Instanz an (<c>POST /eingang/webhook/&lt;Pfad&gt;</c>); ihre Werte nennen einen Pfad.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Annahme { get; init; }
-    /// <summary>Konstruktor der Klasse: Konfig-Records (die Werte ihrer Quelle), Technik, Logger — kein gesicherter Zustand.</summary>
+    /// <summary>Konstruktor der Klasse: Konfig-Records (die Werte ihrer Instanz), Technik, Logger — kein gesicherter Zustand.</summary>
     public IReadOnlyList<Parameter> Konstruktor { get; init; } = [];
-    /// <summary>Ein <c>IZustand&lt;T&gt;</c> im Konstruktor (ein Befund, CQRS100: eine Quellart hat keinen gesicherten Zustand): der einfache Name von T, sonst null.</summary>
+    /// <summary>Ein <c>IZustand&lt;T&gt;</c> im Konstruktor (ein Befund, CQRS100: eine Funktion ohne Eingang hat keinen gesicherten Zustand): der einfache Name von T, sonst null.</summary>
     public string? Zustand { get; init; }
     /// <summary>Aus dem Framework (<c>Core/Katalog</c>): nur gelesen, ohne Karte; der Scaffolder schreibt sie nie.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -659,34 +671,21 @@ public sealed record Client
 }
 
 /// <summary>
-/// Eine APP — die konkrete Software eines Clients (docs/10 E18): <c>public sealed record {Name}([Uebersetzt&lt;U&gt;] {Quellart} {Quelle}, …) :
-/// IApp&lt;{Client}&gt;;</c>. Je Nachricht des Clients setzt sie entweder die App selbst um oder eine Quelle; ihr Vertrag (Handshake-Name, was sie sendet)
-/// ist der des Clients ohne die Ziele ihrer Quellen.
+/// Eine APP — die konkrete Software eines Clients (docs/10 E18): <c>public sealed record {Name} : IApp&lt;{Client}&gt;;</c> — ohne Parameter; ihr Vertrag
+/// (Handshake-Name, was sie sendet und hört) ist der ihres Clients.
 /// </summary>
 public sealed record App
 {
-    /// <summary>Der Record-Name wie im Code (<c>KameraApp</c>) — zugleich der Handshake-Name.</summary>
+    /// <summary>Der Record-Name wie im Code (<c>ArbeitsplatzApp</c>) — zugleich der Handshake-Name.</summary>
     public string Name { get; init; } = "";
     public string Namespace { get; init; } = "";
     /// <summary>Der Client, den sie umsetzt (<c>IApp&lt;Client&gt;</c>).</summary>
     public string Client { get; init; } = "";
-    /// <summary>Ihre Quellen in Reihenfolge der Parameter.</summary>
-    public IReadOnlyList<AppQuelle> Quellen { get; init; } = [];
-    /// <summary>Die Namespaces der Quellarten außerhalb der Akteure (z. B. <c>Core.Katalog</c>) — wie geschrieben.</summary>
     public IReadOnlyList<string> Usings { get; init; } = [];
     public string? Doku { get; init; }
     /// <summary>Datei der Deklaration (relativ zur Solution); null = neu im Editor.</summary>
     public string? Datei { get; init; }
     public string? Herkunft { get; init; }
-}
-
-/// <summary>Eine Quelle einer App: Name des Parameters (Schlüssel ihrer Werte in der App-Instanz), die Quellart und die Übersetzungen der Akteur-Seite.</summary>
-public sealed record AppQuelle
-{
-    public string Name { get; init; } = "";
-    public string Quellart { get; init; } = "";
-    /// <summary>Die Übersetzungen aus <c>[Uebersetzt&lt;U&gt;]</c> (Klassennamen) — ihr Ziel ist eine Nachricht, die nicht die App sendet.</summary>
-    public IReadOnlyList<string> Uebersetzungen { get; init; } = [];
 }
 
 /// <summary>

@@ -163,7 +163,7 @@ namespace Infrastructure.SourceGeneration
             g.SignaturEin = g.Koepfe.Select(k => k.Typ).ToList();
             g.SignaturAus = wurzel.Aus.Select(a => a.Typ).GroupBy(V).Select(x => x.First()).ToList();
             if (g.Knoten.Count > 0 && g.Koepfe.Count == 0)
-                g.Fehler.Add(("der Graph hat keinen Kopf — von außen nimmt nur ein Knoten mit [Kopf]; was eine Quelle meldet, gibt ihr Akteur an einen Kopf",
+                g.Fehler.Add(("der Graph hat keinen Kopf — von außen nimmt nur ein Knoten mit [Kopf]; was eine Funktion ohne Eingang meldet, macht eine Übersetzung zum Command an einen Kopf",
                     OrtVon(t)));
 
             var kreis = Kreis(g);

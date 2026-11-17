@@ -3,7 +3,7 @@ using Sondenkatalog.Katalog;
 
 // SONDE — die Übersetzungen des Messnetzes (docs/04 §4.4): der geprüfte Messwert an den Sensor, der Alarm der Schichtleitung in den
 // Kopf der Störungsöffnung und deren Ergebnis an den Störungsfall, die Alarmierung hinein und jede Erreichung an den Fall (Guid ⇄ Id ausdrücklich); dazu
-// der Rohwert der Sensorabfrage (eine Meldung) in den Kopf der Messkette.
+// der Rohwert der Sensorabfrage (eine Meldung) in den Kopf der Messkette und ihr Sensorausfall an den Störungsfall.
 
 namespace Anlagen.Messung;
 
@@ -38,4 +38,10 @@ public sealed class Erreicht_VermerkeAlarmierung_1(Erreicht source) : ITranslate
 public sealed class Rohwert_NimmMesswert_1(Rohwert source) : ITranslate<Rohwert, NimmMesswert>
 {
     public NimmMesswert Translate() => new(Sensor: source.Sensor, Wert: source.Wert, GemessenAm: source.GemessenAm);
+}
+
+/// <summary>Ein stummer Sensor öffnet seinen Störungsfall — das Sensornetz gibt es an das Aggregat, Feld für Feld.</summary>
+public sealed class Sensorausfall_OeffneStoerung_1(Sensorausfall source) : ITranslate<Sensorausfall, OeffneStoerung>
+{
+    public OeffneStoerung Translate() => new(AggregateId: new(source.Sensor), Wert: source.Takt);
 }

@@ -6,7 +6,7 @@ namespace Bildvorschau.Katalog;
 
 /// <summary>
 /// Der Kopf der Bildaufbereitung: eine fertig geschriebene Bilddatei ist zu lesen — Name, Pfad, Größe und wann sie erkannt wurde. Wer sie hineingibt,
-/// sagt sein Akteur (etwa ein Kamerasystem, dessen Dateiwächter sie fand, über eine Übersetzung der Akteur-Seite).
+/// sagt sein Akteur (etwa ein Kamerasystem, dessen Dateiwächter-Instanz sie fand — eine Übersetzung macht aus ihrer Meldung diesen Command).
 /// </summary>
 public record LiesBild(string Name, string Pfad, long Groesse, DateTimeOffset ErkanntAm) : ICommand;
 

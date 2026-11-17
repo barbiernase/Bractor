@@ -3,26 +3,26 @@ using Abstractions;
 
 namespace Sondenkatalog.Katalog;
 
-// SONDE — eine eigene FUNKTION OHNE EINGANG (docs/04 §4.7) im fremden Katalog: sie fragt den Feldbus ab und meldet je gelesenem Wert einen Rohwert
-// (IMeldung) — mit Konfig (die Werte ihrer Instanz) und Technik im Konstruktor wie jede Funktion, aber ohne gesicherten Zustand (was sie zählt, merkt sie
-// sich selbst) und nie ein Knoten eines Graphen. Was aus dem Rohwert wird, sagt eine Übersetzung nach dem Typ (Rohwert ↦ NimmMesswert); laufen tut sie als
-// Instanz auf einem Rechner.
+// SONDE — eine eigene FUNKTION OHNE EINGANG (docs/04 §4.7) im fremden Katalog: sie fragt den Feldbus ab und meldet je gelesenem Wert einen Rohwert,
+// je stummem Sensor einen Sensorausfall (zwei Meldungen, zwei Ausgänge) — mit Konfig (die Werte ihrer Instanz) und Technik im Konstruktor wie jede Funktion, aber ohne gesicherten Zustand (was sie zählt, merkt sie
+// sich selbst) und nie ein Knoten eines Graphen. Was aus jeder Meldung wird, sagt eine Übersetzung nach dem Typ (Rohwert ↦ NimmMesswert, Sensorausfall ↦
+// OeffneStoerung); laufen tut sie als Instanz auf einem Rechner.
 
-/// <summary>Liest die Sensoren der Konfig im Takt ihres Intervalls und meldet jeden lesbaren Wert.</summary>
+/// <summary>Liest die Sensoren der Konfig im Takt ihres Intervalls, meldet jeden lesbaren Wert und jeden Sensor, der nicht antwortet.</summary>
 public sealed class Sensorabfrage(SensorabfrageKonfig konfig, ISensorbus bus) : IFunktion
 {
     private long _abfragen;
 
-    public async IAsyncEnumerable<Rohwert> Auf([EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<OneOf<Rohwert, Sensorausfall>> Auf([EnumeratorCancellation] CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
             foreach (var s in konfig.Sensoren)
-                if (await bus.LiesAsync(Guid.Parse(s), ct) is { } wert)
-                {
-                    _abfragen++;
-                    yield return new Rohwert(Guid.Parse(s), wert, DateTimeOffset.UtcNow);
-                }
+            {
+                _abfragen++;
+                if (await bus.LiesAsync(Guid.Parse(s), ct) is { } wert) yield return new Rohwert(Guid.Parse(s), wert, DateTimeOffset.UtcNow);
+                else yield return new Sensorausfall(Guid.Parse(s), DateTimeOffset.UtcNow.Ticks / konfig.Intervall.Ticks);
+            }
             await Task.Delay(konfig.Intervall, ct);
         }
     }

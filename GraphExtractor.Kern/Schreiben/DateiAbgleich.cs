@@ -123,12 +123,20 @@ internal sealed class Abgleich(EditorModell modell, Dateipuffer ws, List<string>
                 Datei(u.Datei!, was, t => Konstruktor(t, u.Name, u.Konstruktor));
             }
         }
+        // Funktion ohne Eingang (docs/04 §4.7): ihr Auf(CancellationToken) gibt den Strom ihrer Meldungen aus — die Rückgabe folgt dem Modell, ein
+        //   fehlendes Auf kommt als Stub; der Konstruktor wird abgeglichen. Eine Annahme hat kein Auf (was sie meldet, ist ihr Typargument).
+        foreach (var q in modell.OhneEingang.Where(q => q.Datei != null && !q.Framework && Herkunft.Geaendert(q.Herkunft, Herkunft.Von(q))))
+        {
+            var was = $"funktion ohne Eingang {q.Namespace}.{q.Name}";
+            if (!q.Annahme) Datei(q.Datei!, was, t => SelbstMethode(t, q));
+            Datei(q.Datei!, was, t => Konstruktor(t, q.Name, q.Konstruktor));
+        }
         foreach (var a in modell.Akteure.Where(a => a.Datei != null && Herkunft.Geaendert(a.Herkunft, Herkunft.Von(a))))
             Datei(a.Datei!, $"akteur {a.Namespace}.{a.Name}", t => AkteurBefugnisse(t, a));
         foreach (var c in modell.Clients.Where(c => c.Datei != null && Herkunft.Geaendert(c.Herkunft, Herkunft.Von(c))))
             Datei(c.Datei!, $"client {c.Namespace}.{c.Name}", t => ClientVertrag(t, c));
         foreach (var a in modell.Apps.Where(a => a.Datei != null && Herkunft.Geaendert(a.Herkunft, Herkunft.Von(a))))
-            Datei(a.Datei!, $"app {a.Namespace}.{a.Name}", t => AppQuellen(t, a));
+            Datei(a.Datei!, $"app {a.Namespace}.{a.Name}", t => AppClient(t, a));
         // Graph (docs/04 §4.4): die Knoten SIND die Parameterliste des Records — Knoten hinzu/weg/umbenannt; vorhandene Parameter bleiben Wort für Wort.
         foreach (var g in modell.Graphen.Where(g => g.Datei != null && Herkunft.Geaendert(g.Herkunft, Herkunft.Von(g))))
             Datei(g.Datei!, $"graph {g.Namespace}.{g.Name}", t => GraphKnoten(t, g));
@@ -457,6 +465,28 @@ internal sealed class Abgleich(EditorModell modell, Dateipuffer ws, List<string>
     /// </summary>
     private static string FunktionsRueckgabe(string alt, BausteinEingang e) => Scaffolder.FunktionsRueckgabe(e);
 
+    /// <summary>
+    /// Das <c>Auf(CancellationToken)</c> einer Funktion ohne Eingang auf ihre Meldungen bringen: die Rückgabe aus dem Modell (Wort für Wort, wenn sie
+    /// schon passt), ohne ein solches Auf ein throw-Stub. Der Rumpf gehört dem Code.
+    /// </summary>
+    private (string, string)? SelbstMethode(string text, FunktionOhneEingang q)
+    {
+        var typ = Parse(text).DescendantNodes().OfType<TypeDeclarationSyntax>().FirstOrDefault(x => x.Identifier.Text == q.Name);
+        if (typ is null) return (text, $"{q.Name} nicht gefunden");
+        var m = typ.Members.OfType<MethodDeclarationSyntax>().FirstOrDefault(x => x.Identifier.Text == Abstractions.Funktionsvertrag.Auf
+            && x.ParameterList.Parameters.All(p => N(p.Type?.ToString()).Split('.')[^1] == nameof(CancellationToken)));
+        if (m is null)
+        {
+            var vor = typ.CloseBraceToken.SpanStart;
+            text = MitNamespaces(text[..vor] + (typ.Members.Count > 0 ? "\n" : "") + Scaffolder.SelbstStub(q, "    ") + text[vor..], q.Meldet);
+            return (text, "+Auf(CancellationToken)");
+        }
+        var soll = Scaffolder.SelbstRueckgabe(q);
+        if (N(m.ReturnType.ToString()) == N(soll)) return null;
+        text = MitNamespaces(text[..m.ReturnType.SpanStart] + soll + text[m.ReturnType.Span.End..], q.Meldet);
+        return (text, $"Auf → {(q.Meldet.Count == 0 ? "—" : string.Join("/", q.Meldet))}");
+    }
+
     // ── Konstruktor einer Funktions-Klasse bzw. Umsetzung: nur die Parameterliste — Primär-Konstruktor bzw. der öffentliche Konstruktor ──
     private (string, string)? Konstruktor(string text, string klasse, IReadOnlyList<Parameter> soll)
     {
@@ -656,15 +686,14 @@ internal sealed class Abgleich(EditorModell modell, Dateipuffer ws, List<string>
         return (MitNamespaces(Anwenden(text, [(bl.Types[0].SpanStart, bl.Types[^1].Span.End, neu)]), c.Verkoerpert), "Client");
     }
 
-    // ── App (docs/10 E18): ihre Quellen SIND die Parameter des Records, ihr Client steht in IApp<Client>; Kopf und Doku bleiben stehen. ──
-    private (string, string)? AppQuellen(string text, App a)
+    // ── App (docs/10 E18): ein Record ohne Parameter, ihr Client steht in IApp<Client>; Kopf und Doku bleiben stehen. ──
+    private (string, string)? AppClient(string text, App a)
     {
         if (Typ(Parse(text), a.Name, a.Namespace) is not RecordDeclarationSyntax decl) return (text, $"App {a.Name} nicht gefunden");
         var soll = Scaffolder.AppRecord(a).TrimEnd();
         var von = decl.Modifiers.Count > 0 ? decl.Modifiers[0].SpanStart : decl.Keyword.SpanStart;
         if (N(text[von..decl.Span.End]) == N(soll)) return null;
-        return (MitNamespaces(Anwenden(text, [(von, decl.Span.End, soll)]),
-            a.Quellen.Select(q => q.Quellart).Concat(a.Quellen.SelectMany(q => q.Uebersetzungen)).Append(a.Client)), "App");
+        return (MitNamespaces(Anwenden(text, [(von, decl.Span.End, soll)]), [a.Client]), "App");
     }
 
     // ── Graph (docs/04 §4.4): die Knoten sind die Parameter des Records (Name = Konfig-Schlüssel, Typ = Funktion oder Graph, [Kopf], [Von(nameof(…))]) ──
@@ -771,9 +800,8 @@ internal sealed class Abgleich(EditorModell modell, Dateipuffer ws, List<string>
             .Concat(modell.Akteure.Select(a => (a.Name, a.Namespace)))
             // Graphen: ein Graph als Knoten eines anderen.
             .Concat(modell.Graphen.Select(g => (g.Name, g.Namespace)))
-            // Apps: ihr Client (IApp<Client>), ihre Quellarten (auch die des Frameworks) und die Übersetzungen ihrer Quellen.
+            // Apps: ihr Client (IApp<Client>).
             .Concat(modell.Clients.Select(c => (c.Name, c.Namespace)))
-            .Concat(modell.Quellarten.Select(q => (q.Name, q.Namespace)))
             .Concat(modell.Uebersetzungen.Select(u => (u.Name, u.Namespace)))
             .GroupBy(x => x.Name).ToDictionary(g => g.Key, g => g.First().Item2, StringComparer.Ordinal);
         var root = Parse(text);

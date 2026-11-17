@@ -49,7 +49,7 @@ public static class ModellMapper
         // Konfigurations-Records (Ctor-Injektion).
         foreach (var r in dom.Konfigs)
             records.Add(AlsRecord(r.Name, RecordArt.Konfig, r.Fields, r.Meta, dom.Wurzel));
-        // Meldungen (IMeldung): was eine Quellart der Anwendung meldet.
+        // Meldungen (IMeldung): was eine Funktion ohne Eingang der Anwendung meldet.
         foreach (var r in dom.Meldungen)
             records.Add(AlsRecord(r.Name, RecordArt.Meldung, r.Fields, r.Meta, dom.Wurzel));
 
@@ -152,9 +152,13 @@ public static class ModellMapper
                     Rumpfe = f.UmsetzungsRumpfe.GetValueOrDefault(u, []).Select(r => new MethodenRumpf { Methode = r.Methode, Rumpf = r.Rumpf }).ToList(),
                 }).ToList(),
             }).ToList(),
-            Quellarten = dom.Quellarten.Select(q => new Quellart
+            OhneEingang = dom.OhneEingang.Select(q => new FunktionOhneEingang
             {
                 Name = q.Name, Namespace = q.Namespace, Meldet = q.MeldetFull.Select(Kurz).ToList(),
+                Meldungen = q.Meldungen.Count == 0 ? null : q.Meldungen.Select(m => new Meldungsform
+                {
+                    Name = m.Name, Felder = m.Felder.Select(f => new Feld { Name = f.Name, Typ = f.Type }).ToList(),
+                }).ToList(),
                 Konstruktor = q.Konstruktor.Select(p => new Parameter { Typ = p.Typ, Name = p.Name }).ToList(),
                 Zustand = q.ZustandFull is { } z ? Kurz(z) : null, Framework = q.Framework, Annahme = q.Annahme, Doku = q.Doku, Datei = Rel(q.Datei),
             }).ToList(),
@@ -172,7 +176,6 @@ public static class ModellMapper
             Apps = dom.Apps.Select(x => new App
             {
                 Name = x.Name, Namespace = x.Namespace, Client = x.Client, Usings = x.Usings, Doku = x.Doku, Datei = Rel(x.Datei),
-                Quellen = x.Quellen.Select(q => new AppQuelle { Name = q.Name, Quellart = q.Quellart, Uebersetzungen = q.Uebersetzungen }).ToList(),
             }).ToList(),
             Graphen = dom.Graphen.Select(x => new Graph
             {
@@ -613,8 +616,8 @@ public static class ModellMapper
         }
         var storeVon = dom.Stores.GroupBy(x => x.Namespace + "." + x.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var bausteinVon = dom.BausteinFunktionen.GroupBy(f => f.Full, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        var quellartVon = dom.Quellarten.GroupBy(q => q.Full, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        foreach (var sammlung in new[] { "records", "enums", "bausteinFunktionen", "quellarten", "akteure", "clients", "apps", "graphen", "uebersetzungen", "readModels", "projektionen", "reader", "stores" })
+        var ohneEingangVon = dom.OhneEingang.GroupBy(q => q.Full, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        foreach (var sammlung in new[] { "records", "enums", "bausteinFunktionen", "ohneEingang", "akteure", "clients", "apps", "graphen", "uebersetzungen", "readModels", "projektionen", "reader", "stores" })
             foreach (var k in Alle(root[sammlung]))
             {
                 var full = S(k, "namespace") + "." + S(k, "name");
@@ -625,7 +628,7 @@ public static class ModellMapper
                 if (sammlung == "bausteinFunktionen" && bausteinVon.TryGetValue(full, out var bf))
                 {
                     weitere.AddRange(bf.UmsetzungenFull);
-                    // Je Auf (und Lausche) der Ort der Methode und ihr Rumpf — der Rumpf-Edit wie bei Decide und Apply.
+                    // Je Auf (und Auf) der Ort der Methode und ihr Rumpf — der Rumpf-Edit wie bei Decide und Apply.
                     foreach (var (e, eraw) in Alle(k["eingaenge"]).Zip(bf.Eingaenge))
                     {
                         if (OrtJson(dom, eraw.Ort) is { } eo) e["_ort"] = eo;
@@ -642,14 +645,14 @@ public static class ModellMapper
                             if (OrtJson(dom, rraw.Ort) is { } ro) r["_rumpf"] = ro;
                     }
                 }
-                // Eine Quellart: die Konfig-Records ihres Konstruktors (die Werte eines Eingangs), der Ort und Rumpf von Lausche (Rumpf-Edit), ihr Katalog.
-                if (sammlung == "quellarten" && quellartVon.TryGetValue(full, out var qa))
+                // Eine Funktion ohne Eingang: die Konfig-Records ihres Konstruktors (die Werte eines Eingangs), der Ort und Rumpf von Auf (Rumpf-Edit), ihr Katalog.
+                if (sammlung == "ohneEingang" && ohneEingangVon.TryGetValue(full, out var oe))
                 {
-                    k["konfigs"] = KonfigsJson(qa.Konfigs);
-                    if (OrtJson(dom, qa.LauscheOrt) is { } lo) k["_lausche"] = lo;
-                    if (qa.LauscheRumpf != null) k["lauscheRumpf"] = qa.LauscheRumpf;
-                    if (!qa.Framework && Abstractions.Projektstruktur.KatalogVon(qa.Namespace) is { } kat) k["katalog"] = kat;
-                    if (qa.Fehler.Count > 0) k["fehler"] = new JsonArray(qa.Fehler.Select(x => (JsonNode)x).ToArray());
+                    k["konfigs"] = KonfigsJson(oe.Konfigs);
+                    if (OrtJson(dom, oe.SelbstOrt) is { } lo) k["_selbst"] = lo;
+                    if (oe.SelbstRumpf != null) k["selbstRumpf"] = oe.SelbstRumpf;
+                    if (!oe.Framework && Abstractions.Projektstruktur.KatalogVon(oe.Namespace) is { } kat) k["katalog"] = kat;
+                    if (oe.Fehler.Count > 0) k["fehler"] = new JsonArray(oe.Fehler.Select(x => (JsonNode)x).ToArray());
                 }
                 // Die Implementierung eines Stores gehört zu seiner Karte (wie die Umsetzungen einer Funktion).
                 if (sammlung == "stores" && storeVon.GetValueOrDefault(full) is { } st)
@@ -712,7 +715,7 @@ public static class ModellMapper
         foreach (var d in Alle(root["decider"])) d["_id"] = Abstractions.WirkerId.FuerDecide(S(d, "aggregat"), S(d, "command"));
         foreach (var a in Alle(root["applier"])) a["_id"] = "apply:" + S(a, "aggregat") + "/" + S(a, "event");
         foreach (var f in Alle(root["bausteinFunktionen"])) f["_id"] = Abstractions.WirkerId.FuerFunktion(S(f, "name"));
-        foreach (var q in Alle(root["quellarten"])) q["_id"] = "quellart:" + S(q, "name");
+        foreach (var q in Alle(root["ohneEingang"])) q["_id"] = "ohneEingang:" + S(q, "name");
         foreach (var a in Alle(root["akteure"])) a["_id"] = Abstractions.WirkerId.FuerAkteur(S(a, "name"));
         foreach (var c in Alle(root["clients"])) c["_id"] = "client:" + S(c, "name");
         foreach (var a in Alle(root["apps"])) a["_id"] = "app:" + S(a, "name");

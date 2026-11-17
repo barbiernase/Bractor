@@ -21,7 +21,7 @@ public static class Grammatik
 
     // ── Alphabet: Bausteine (die Knoten) ─────────────────────────────────────────────────────────────────────────────
     public const string Aggregat = "aggregat", Projektion = "projektion", Reader = "reader", Store = "store", Aussenwelt = "aussenwelt",
-        Akteur = "akteur", Client = "client", Funktion = "funktion", Uhr = "uhr", Buendel = "buendel", Quellart = "quellart";
+        Akteur = "akteur", Client = "client", Funktion = "funktion", Uhr = "uhr", Buendel = "buendel", OhneEingang = "ohneEingang";
 
     /// <summary>Kardinalität eines Konsum-Eingangs.</summary>
     public const string GenauEins = "eins", Beliebig = "beliebig";
@@ -66,7 +66,7 @@ public static class Grammatik
         // Ein Bündel von Events vor einer Projektion (docs/04 §4.3.1): ohne Zustand, ausgewertet gegen das Log.
         new(Buendel, "Bündel", false),
         // Eine Funktion ohne Eingang (docs/04 §4.7): rechnet von selbst draußen und meldet; was sie gesehen hat, merkt sie sich selbst.
-        new(Quellart, "Funktion ohne Eingang", true),
+        new(OhneEingang, "Funktion ohne Eingang", true),
     ];
 
     // ── Regeln (Id = der Name, unter dem Build-Diagnosen und Editor sie nennen) ──────────────────────────────────────────────
@@ -383,7 +383,7 @@ public static class Grammatik
         new(Buendel, Gebuendelt, "GR-BUENDEL"),
         new(Store, Faehigkeit, "GR-FAEHIGKEIT"),
         new(Funktion, Gerufen, "GR-TECHNIK"),
-        new(Quellart, Meldung, "GR-OHNE-EINGANG"),
+        new(OhneEingang, Meldung, "GR-OHNE-EINGANG"),
         new(Aussenwelt, Command, "GR-COMMAND"), new(Aussenwelt, Query, "GR-QUERY"),
         new(Akteur, Command, "GR-AKTEUR"), new(Akteur, Query, "GR-AKTEUR"), new(Akteur, Transient, "GR-AKTEUR"),
         new(Client, Command, "GR-CLIENT-BEFUGT"), new(Client, Query, "GR-CLIENT-BEFUGT"), new(Client, Transient, "GR-CLIENT-BEFUGT"),

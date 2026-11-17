@@ -14,7 +14,7 @@ namespace Infrastructure.Pruefstand.Umgebung;
 
 /// <summary>
 /// Umgebungen (docs/06 §6.5), store-frei: Laden der Datei, Platzhalter, strikte Bindung, das Siegel als reiner
-/// Vergleich, die Knoten-Konfig gegen die generierte Tabelle, die Instanzen gegen die Graphen und die Eingänge der Clients aus Quellen.
+/// Vergleich, die Knoten-Konfig gegen die generierte Tabelle, die Instanzen gegen die Graphen und die Instanzen der Funktionen ohne Eingang.
 /// </summary>
 [Trait("Kategorie", "Garantie")]
 public class UmgebungLaderTests
@@ -55,7 +55,7 @@ public class UmgebungLaderTests
               "Rechner": { "server-1": { "Adresse": "10.0.1.5" }, "linie-${branch}": { "Adresse": "10.0.4.21" } },
               "Backend": { "Rechner": [ "server-1", "linie-${branch}" ] } }
             """, ("apps/kamera1", """
-            { "App": "KameraApp", "Rechner": "linie-${branch}", "Port": 5120, "Token": "t", "Start": { "Skript": "kamera.py", "Argumente": [ "-v" ] } }
+            { "App": "AnzeigeApp", "Rechner": "linie-${branch}", "Port": 5120, "Token": "t", "Start": { "Skript": "kamera.py", "Argumente": [ "-v" ] } }
             """), ("funktionen/waechter1", """
             { "Funktion": "Dateiwaechter", "Rechner": "linie-${branch}", "Token": "t", "Technik": { "IUhr": "Systemuhr" }, "Pfad": "/bilder/${branch}",
               "Muster": [ "*.tiff", "*.png" ], "Intervall": "00:00:01" }
@@ -86,7 +86,7 @@ public class UmgebungLaderTests
 
             // Eine App-Instanz (apps/<instanz>.json): App, Rechner, Port, Token, Start.
             var a = u.Apps["kamera1"];
-            a.App.Should().Be("KameraApp", "die Instanz heißt wie ihre Datei");
+            a.App.Should().Be("AnzeigeApp", "die Instanz heißt wie ihre Datei");
             a.Rechner.Should().Be("linie-feature_werkbank_p2", "Platzhalter gelten auch in der App-Instanz");
             a.Port.Should().Be(5120);
             a.Url(u).Should().Be("http://10.0.4.21:5120", "Adresse ihres Rechners und ihr Port");
@@ -128,10 +128,10 @@ public class UmgebungLaderTests
     [Fact]
     public void Ein_unbekanntes_Feld_einer_App_Instanz_ist_ein_Fehler_ohne_Rechner_laeuft_sie_auf_localhost()
     {
-        var (k, verz) = Datei("sim-c", """{ "Umgebung": { "Name": "sim-c" } }""", ("apps/kamera1", """{ "App": "KameraApp", "Tokn": "x" }"""));
+        var (k, verz) = Datei("sim-c", """{ "Umgebung": { "Name": "sim-c" } }""", ("apps/kamera1", """{ "App": "AnzeigeApp", "Tokn": "x" }"""));
         try { FluentActions.Invoking(() => UmgebungLader.Lade(k, "sim-c", [])).Should().Throw<InvalidOperationException>().WithMessage("*kamera1*Tokn*"); }
         finally { Directory.Delete(verz, true); }
-        (k, verz) = Datei("sim-d", """{ "Umgebung": { "Name": "sim-d" } }""", ("apps/kamera1", """{ "App": "KameraApp" }"""));
+        (k, verz) = Datei("sim-d", """{ "Umgebung": { "Name": "sim-d" } }""", ("apps/kamera1", """{ "App": "AnzeigeApp" }"""));
         try { UmgebungLader.Lade(k, "sim-d", []).Apps["kamera1"].Rechner.Should().Be(Rechnerregeln.Standard); }
         finally { Directory.Delete(verz, true); }
     }
@@ -145,8 +145,8 @@ public class UmgebungLaderTests
         u.Apps["a2"] = new AppInstanzKonfig { App = "ArbeitsplatzApp", Port = 5111 };
         FluentActions.Invoking(() => AppInstanzwahl.Waehle(u, "ArbeitsplatzApp", [])).Should().Throw<InvalidOperationException>().WithMessage("*2 Instanzen*--app*");
         AppInstanzwahl.Waehle(u, "ArbeitsplatzApp", ["--app", "a2"]).Instanz.Port.Should().Be(5111);
-        FluentActions.Invoking(() => AppInstanzwahl.Waehle(u, "KameraApp", ["--app", "a2"])).Should().Throw<InvalidOperationException>()
-            .WithMessage("*a2 ist ArbeitsplatzApp*KameraApp*");
+        FluentActions.Invoking(() => AppInstanzwahl.Waehle(u, "AnzeigeApp", ["--app", "a2"])).Should().Throw<InvalidOperationException>()
+            .WithMessage("*a2 ist ArbeitsplatzApp*AnzeigeApp*");
     }
 
     [Fact]

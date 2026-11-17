@@ -2,9 +2,9 @@
 # Ein Fakt je Zeile. Was der Editor über die unbekannte Domäne wissen MUSS (Reihenfolge egal).
 #
 # Zeilen: record/enum/aggregat/decide/apply/frage (Schreibseite) · funktion (Klasse mit Konstruktor; je Auf die Ports — ein Command bzw. wie
-# geschrieben —, Herkunft, Lese-Fähigkeiten, Ausgaben, Strom) · quellart (Funktion ohne Eingang: Konstruktor, Zustand, Katalog, was ihr Auf meldet) ·
+# geschrieben —, Herkunft, Lese-Fähigkeiten, Ausgaben, Strom) · ohneEingang (Funktion ohne Eingang: Konstruktor, Zustand, Katalog, was ihr Auf meldet) ·
 # technik (ohne Marker) · graph (Knoten = Parameter mit [Kopf] und [Von …]; Köpfe, Ausgänge daraus) und kante (aus den Von, aufgefaltet) · uebersetzung
-# · akteur (darf | hoert) · client (verkoerpert) · app (client) · verwirklicht (Akteur <- Funktion ohne Eingang über eine Übersetzung ihrer Meldung) · Leseseite · sicht/besitz/code (die Sicht des Editors) · lage (Projektstruktur, docs/07).
+# · akteur (darf | hoert) · client (verkoerpert) · app (client) · hinein (Akteur <- Funktion ohne Eingang über eine Übersetzung ihrer Meldung) · Leseseite · sicht/besitz/code (die Sicht des Editors) · lage (Projektstruktur, docs/07).
 
 # ══ LEIHWESEN ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 
@@ -362,8 +362,8 @@ besitz Kundenportal.Konten.Kontostatus enum -> aggregate:Benutzer
 besitz Kundenportal.Konten.Adressschluessel code -> §begriffe
 
 # ── Anlagen (Messnetz.cs.txt, Akteure.Messnetz.cs.txt): SENSOR-STROM MIT ALARM — Zähl-Aggregat; eine EIGENE FUNKTION OHNE EINGANG (Katalog.Sensorabfrage.cs.txt:
-#    mit Konfig und Technik, ohne gesicherten Zustand) meldet Rohwerte (eine MELDUNG, Katalog.Meldungen.cs.txt); eine Übersetzung nach dem Typ
-#    macht daraus den Kopf der Messkette, den das Sensornetz darf; hinter der Annahme ein GRAPH IM GRAPHEN
+#    mit Konfig und Technik, ohne gesicherten Zustand) meldet Rohwerte und Sensorausfälle (zwei MELDUNGEN, Katalog.Meldungen.cs.txt); eine Übersetzung nach dem Typ
+#    macht daraus den Kopf der Messkette bzw. den Command an den Störungsfall, beides darf das Sensornetz; hinter der Annahme ein GRAPH IM GRAPHEN
 #    (aufgefaltete Kanten Aufbereitung.Plausi …); der Alarm öffnet die Störung über einen
 #    Graphen, auf die Störung alarmiert die Schichtleitung (sie reagiert auf beide Fakten) über zwei Wege nebeneinander. Die Domäne ist rein: die drei
 #    Graphen liegen im Katalog (Katalog.*.cs.txt Teil Messung, Guid statt Id), fünf Übersetzungen binden sie an Sensor, Störungsfall und Schichtleitung ──
@@ -377,8 +377,9 @@ besitz Sondenkatalog.Katalog.PerFunkErreicht command -> bausteinfunktion:Funkruf
 besitz Sondenkatalog.Katalog.Messwert command -> bausteinfunktion:Messwertannahme
 besitz Sondenkatalog.Katalog.NimmMesswert command -> §rand
 besitz Sondenkatalog.Katalog.Plausibel command -> bausteinfunktion:Plausibilisierung
-besitz Sondenkatalog.Katalog.Rohwert meldung -> quellart:Sensorabfrage
-besitz Sondenkatalog.Katalog.SensorabfrageKonfig konfig -> quellart:Sensorabfrage
+besitz Sondenkatalog.Katalog.Rohwert meldung -> ohneEingang:Sensorabfrage
+besitz Sondenkatalog.Katalog.Sensorausfall meldung -> ohneEingang:Sensorabfrage
+besitz Sondenkatalog.Katalog.SensorabfrageKonfig konfig -> ohneEingang:Sensorabfrage
 besitz Sondenkatalog.Katalog.Stoerung command -> bausteinfunktion:StoerungBeiAlarm
 funktion Sondenkatalog.Katalog.Alarmquittung() | Auf(PerAnrufErreicht) -> Erreicht || Auf(PerFunkErreicht) -> Erreicht
 funktion Sondenkatalog.Katalog.Alarmverteilung() | Auf(Alarmiere) -> AlarmVerteilt
@@ -387,7 +388,7 @@ funktion Sondenkatalog.Katalog.Funkruf() | Auf(AlarmVerteilt) -> PerFunkErreicht
 funktion Sondenkatalog.Katalog.Messwertannahme() | Auf(NimmMesswert) -> Messwert
 funktion Sondenkatalog.Katalog.Messwertpruefung() | Auf(Plausibel) -> Geprueft
 funktion Sondenkatalog.Katalog.Plausibilisierung() | Auf(Messwert) -> strom Plausibel
-quellart Sondenkatalog.Katalog.Sensorabfrage(konfig:SensorabfrageKonfig, bus:ISensorbus) katalog=Sondenkatalog.Katalog | Auf -> strom Rohwert
+ohneEingang Sondenkatalog.Katalog.Sensorabfrage(konfig:SensorabfrageKonfig, bus:ISensorbus) katalog=Sondenkatalog.Katalog | Auf -> strom Rohwert; Sensorausfall
 funktion Sondenkatalog.Katalog.StoerungBeiAlarm() | Auf(Alarm) -> Stoerung
 graph Sondenkatalog.Katalog.Alarmierung | knoten Verteilung:Alarmverteilung [Kopf], Anruf:Anrufkette [Von Verteilung], Funk:Funkruf [Von Verteilung], Quittung:Alarmquittung [Von Anruf+Funk] | koepfe Alarmiere | aus Erreicht
 graph Sondenkatalog.Katalog.Messkette | knoten Annahme:Messwertannahme [Kopf], Aufbereitung:Messwertaufbereitung [Von Annahme] | koepfe NimmMesswert | aus Geprueft
@@ -405,6 +406,7 @@ record Sondenkatalog.Katalog.PerFunkErreicht command | Fall:Guid, Kanal:string
 record Sondenkatalog.Katalog.Plausibel command | Sensor:Guid, Wert:double, GemessenAm:DateTimeOffset
 record Sondenkatalog.Katalog.Rohwert meldung | Sensor:Guid, Wert:double, GemessenAm:DateTimeOffset
 record Sondenkatalog.Katalog.SensorabfrageKonfig konfig | Sensoren:string[], Intervall:TimeSpan
+record Sondenkatalog.Katalog.Sensorausfall meldung | Sensor:Guid, Takt:long
 record Sondenkatalog.Katalog.Stoerung command | Fall:Guid, Wert:double
 technik Sondenkatalog.Katalog.ISensorbus schnittstelle | LiesAsync(sensor:Guid, ct:CancellationToken):Task<double?> | umsetzung Feldbus()
 technik Sondenkatalog.Katalog.ITelefonie schnittstelle | RufeAsync(fall:Guid):Task<string> | umsetzung Telefonanlage()
@@ -412,6 +414,7 @@ uebersetzung Anlagen.Messung.Erreicht_VermerkeAlarmierung_1 | Erreicht -> Vermer
 uebersetzung Anlagen.Messung.AlarmiereBereitschaft_Alarmiere_1 | AlarmiereBereitschaft -> Alarmiere [Feld Fall=Fall] | Fall=Fall(name)
 uebersetzung Anlagen.Messung.Geprueft_MeldeMesswert_1 | Geprueft -> MeldeMesswert [Feld AggregateId=Sensor+Wert=Wert+GemessenAm=GemessenAm] | AggregateId=Sensor(feld), Wert=Wert(name), GemessenAm=GemessenAm(name)
 uebersetzung Anlagen.Messung.Rohwert_NimmMesswert_1 | Rohwert -> NimmMesswert [Feld Sensor=Sensor+Wert=Wert+GemessenAm=GemessenAm] | Sensor=Sensor(name), Wert=Wert(name), GemessenAm=GemessenAm(name)
+uebersetzung Anlagen.Messung.Sensorausfall_OeffneStoerung_1 | Sensorausfall -> OeffneStoerung [Feld AggregateId=Sensor+Wert=Takt] | AggregateId=Sensor(feld), Wert=Takt(feld)
 uebersetzung Anlagen.Messung.OeffneStoerungFuer_Alarm_1 | OeffneStoerungFuer -> Alarm [Feld Sensor=Sensor+Wert=Wert] | Sensor=Sensor(name), Wert=Wert(name)
 uebersetzung Anlagen.Messung.Stoerung_OeffneStoerung_1 | Stoerung -> OeffneStoerung [Feld AggregateId=Fall+Wert=Wert] | AggregateId=Fall(feld), Wert=Wert(name)
 aggregat Anlagen.Messung.Sensor | Grenzwert:double, AlarmNach:int, Hintereinander:int, Alarm:bool
@@ -458,8 +461,8 @@ kante Alarmierung | Anruf -PerAnrufErreicht-> Quittung
 kante Alarmierung | Funk -PerFunkErreicht-> Quittung
 # Das Sensornetz gibt an den Kopf der Messkette (eine Nachricht des Katalogs: es steht bei den Akteuren); hinein gibt die Instanz der Sensorabfrage
 #    über die Übersetzung ihres Rohwerts. Die Schichtleitung hört zwei Events, reagiert mit den Köpfen der Störungsöffnung und der Alarmierung und quittiert
-akteur Anlagen.Messung.Sensornetz | darf NimmMesswert | hoert -
-verwirklicht Anlagen.Messung.Sensornetz <- Sensorabfrage | Rohwert_NimmMesswert_1
+akteur Anlagen.Messung.Sensornetz | darf NimmMesswert, OeffneStoerung | hoert -
+hinein Anlagen.Messung.Sensornetz <- Sensorabfrage | Rohwert_NimmMesswert_1, Sensorausfall_OeffneStoerung_1
 akteur Anlagen.Messung.Schichtleitung | darf RichteSensorEin, QuittiereStoerung, OeffneStoerungFuer, AlarmiereBereitschaft | hoert AlarmAusgeloest, StoerungGeoeffnet
 client Anlagen.Messung.Leitstand | verkoerpert Schichtleitung
 sicht Anlagen.Messung.Sensornetz akteur domaene=Anlagen.Messung block=§akteure
@@ -539,11 +542,11 @@ record Warenkatalog.Import.ArtikelAngelegt event aggregat=Artikel | Nummer:strin
 record Warenkatalog.Import.ArtikelExistiert rejection aggregat=Artikel | ArtikelId:Id<Artikel>
 # Technik als Klasse (ohne Schnittstelle): ihre Methoden, ihr Konstruktor mit Konfig-Record
 akteur Warenkatalog.Import.Ablage | darf NimmKatalogdateiAn | hoert -
-verwirklicht Warenkatalog.Import.Ablage <- Dateiwaechter (framework) | DateiGefunden_NimmKatalogdateiAn_1
+hinein Warenkatalog.Import.Ablage <- Dateiwaechter (framework) | DateiGefunden_NimmKatalogdateiAn_1
 uebersetzung Warenkatalog.Uebersetzungen.DateiGefunden_NimmKatalogdateiAn_1 | DateiGefunden -> NimmKatalogdateiAn [Feld Pfad=Pfad+RelativerPfad=RelativerPfad] | Pfad=Pfad(name), RelativerPfad=RelativerPfad(name)
 # Daneben gibt für die Ablage eine ANNAHME des Frameworks hinein (der Webhook, IAnnahme<Aufruf>: kein Auf, der Rechnerdienst nimmt an): was sie meldet, steht im
 #    Typargument; ein Lieferant meldet per Aufruf, wo er eine Katalog-Datei abgelegt hat (Körper = Pfad, Kennung = relativer Pfad)
-verwirklicht Warenkatalog.Import.Ablage <- Webhook (framework) annahme | Aufruf_NimmKatalogdateiAn_1
+hinein Warenkatalog.Import.Ablage <- Webhook (framework) annahme | Aufruf_NimmKatalogdateiAn_1
 uebersetzung Warenkatalog.Uebersetzungen.Aufruf_NimmKatalogdateiAn_1 | Aufruf -> NimmKatalogdateiAn [Feld Pfad=Inhalt+RelativerPfad=Kennung] | Pfad=Inhalt(feld), RelativerPfad=Kennung(feld)
 akteur Warenkatalog.Import.Katalogpflege | darf HoleImportstand | hoert ImportFortgeschritten, ImportAbgeschlossen
 client Warenkatalog.Import.KatalogpflegeOberflaeche | verkoerpert Katalogpflege

@@ -5,8 +5,8 @@ Stand 2026-11-07. Die Kapitel beschreiben den **Ist-Zustand** des Codes; für Fa
 
 ## Lesepfad
 
-1. [10](10-entwickler-api.md) — wie man Aggregat, Projektion, Reader, Funktion, Graph, Quelle, Akteur und Client schreibt; Regeln und Entscheidungen.
-2. [03](03-schreibseite.md) und [04](04-konsum-und-prozess-maschine.md) — wie Schreibseite, Projektionen, Graphen, Quellen und Uhr laufen.
+1. [10](10-entwickler-api.md) — wie man Aggregat, Projektion, Reader, Funktion (auch ohne Eingang), Graph, Akteur und Client schreibt; Regeln und Entscheidungen.
+2. [03](03-schreibseite.md) und [04](04-konsum-und-prozess-maschine.md) — wie Schreibseite, Projektionen, Graphen, Funktionen ohne Eingang und Uhr laufen.
 3. [11](11-garantien.md) — was garantiert ist und welcher Test es beweist.
 4. [konzept-akteure.md](konzept-akteure.md) → [08](08-frontend-blazor-client.md) → [09](09-python-sdk.md) — Akteure, Clients, Blazor, Python.
 5. [12](12-tests-und-vermessung.md) — wie getestet und gemessen wird (vor jedem Test lesen); [13](13-reifegrad-schulden-bewertung.md) — was offen ist.
@@ -31,7 +31,7 @@ Stand 2026-11-07. Die Kapitel beschreiben den **Ist-Zustand** des Codes; für Fa
 | [../vermessung/README.md](../vermessung/README.md) | Ablage der Messläufe |
 
 Gelöschte Dokumente (`01-ueberblick.md`, `02-design-prinzipien.md`, `konzept-werkbank.md` — Leitsätze W1–W12 in Kurzform in `CLAUDE.md` —, die
-Editor- und LLM-Konzepte samt „Funktionen im Editor“, die früheren Pläne bis „Katalog und Graphen“, „ohne Pipeline“, „Clients und Quellen“ und „Rechner und Apps“) liegen im Git-Verlauf.
+Editor- und LLM-Konzepte samt „Funktionen im Editor“, die früheren Pläne bis „Katalog und Graphen“, „ohne Pipeline“, „Clients und Quellen“, „Rechner und Apps“ und „Ohne Quellen“) liegen im Git-Verlauf.
 
 ## Konventionen
 

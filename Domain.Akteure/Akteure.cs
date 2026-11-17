@@ -24,8 +24,8 @@ namespace Domain.Akteure;
 // ── Maschinen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
-/// Nimmt die Bildpaare (dc0/dc2) an der Linie auf und legt sie auf dem Share ab; jede fertige Datei gibt es zum Lesen in die Bildaufbereitung. Verwirklicht
-/// wird es durch die Instanzen eines Dateiwächters (umgebungen/&lt;name&gt;/funktionen/linie1.json, Token des Kamerasystems); die Übersetzung
+/// Nimmt die Bildpaare (dc0/dc2) an der Linie auf und legt sie auf dem Share ab; jede fertige Datei gibt es zum Lesen in die Bildaufbereitung. Hinein gibt
+/// es über die Instanzen eines Dateiwächters (umgebungen/&lt;name&gt;/funktionen/linie1.json, Token des Kamerasystems); die Übersetzung
 /// <c>DateiGefunden_LiesBild_1</c> macht aus jeder fertigen Datei <see cref="LiesBild"/>.
 /// </summary>
 public sealed record KameraSystem : IAkteur,

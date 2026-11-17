@@ -681,7 +681,7 @@ public sealed class KontextBauer
                 yield return "Funktion ohne Eingang: in keinem Graphen — sie läuft als Instanz auf einem Rechner (umgebungen/<name>/funktionen/<instanz>.json); ein Akteur ihres Tokens gibt hinein, was die Übersetzung aus der Meldung macht";
                 foreach (var o in Ausgänge(s))
                     foreach (var u in _dom.Uebersetzungen.Where(u => u.Ein.Split('.').Last() == o.Name))
-                        yield return $"{o.Name} wird übersetzt von {u.Name} zu {u.Aus.Split('.').Last()} (Akteur-Seite)";
+                        yield return $"{o.Name} wird übersetzt von {u.Name} zu {u.Aus.Split('.').Last()} (im Rechnerdienst ihrer Instanz)";
                 break;
             case "funktion":
             {

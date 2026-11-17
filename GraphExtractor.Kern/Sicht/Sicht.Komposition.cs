@@ -8,7 +8,7 @@ namespace GraphExtractor;
 public sealed partial class Sicht
 {
     /// <summary>
-    /// Die Ports eines Knotens: was er nimmt und was er ausgibt (Funktion: je Auf Eingang und Ausgaben; Graph: Köpfe/Ausgänge). Eine Quellart ist kein
+    /// Die Ports eines Knotens: was er nimmt und was er ausgibt (Funktion: je Auf Eingang und Ausgaben; Graph: Köpfe/Ausgänge). Eine Funktion ohne Eingang ist kein
     /// Knoten (CQRS115): steht sie doch im Record, bleibt sie ohne Ports mit ihrer Art, damit der Editor sie als Fehler zeigt.
     /// </summary>
     private (List<string> Ein, List<string> Aus, string Art, string? Karte) KnotenPorts(string typ)
@@ -19,7 +19,7 @@ public sealed partial class Sicht
                 Alle(f["eingaenge"]).SelectMany(e => L(e, "ausgaben")).Distinct().ToList(), "funktion", "fb:" + S(f, "_id"));
         if (GraphNamens(basis) is { } g)
             return (L(g, "koepfe").ToList(), L(g, "ausgaenge").ToList(), "graph", "gr:" + S(g, "_id"));
-        if (QuellartNamens(basis) is { } q) return ([], [], "quellart", QuellartKarte(q));
+        if (OhneEingangNamens(basis) is { } q) return ([], [], "ohneEingang", OhneEingangKarte(q));
         return ([], [], "fehlt", null);
     }
 
@@ -237,16 +237,16 @@ public sealed partial class Sicht
             // Offen: ein Command ohne Ziel, den der Graph ausgibt und den keine Übersetzung nimmt — er braucht einen Empfänger (CQRS120).
             ["offen"] = Arr(L(g, "ausgaenge").Where(t => Sorte(t) == "command" && RecordAgg(Basis(t)).Length == 0
                 && !_uebersetzungen.Any(u => Basis(S(u, "ein")) == Basis(t)))),
-            // Wer an die Köpfe gibt: die Akteure, die einen Kopf-Command dürfen, und je Übersetzung der Akteur-Seite auf einen Kopf die Quellart, die ihn
-            //   so verwirklicht (Meldung ↦ Kopf-Command) — eine Quelle ist kein Knoten, sie gibt über ihren Akteur hinein.
+            // Wer an die Köpfe gibt: die Akteure, die einen Kopf-Command dürfen, und je Übersetzung aus einer Meldung in einen Kopf die Funktionen ohne
+            //   Eingang, die sie melden (Meldung ↦ Kopf-Command) — eine Funktion ohne Eingang ist kein Knoten, ihre Instanz gibt hinein.
             ["geben"] = new JsonArray(L(g, "koepfe").Select(t => (JsonNode)new JsonObject
             {
                 ["typ"] = t,
                 ["akteure"] = Arr(_akteure.Where(a => L(a, "darf").Contains(Basis(t))).Select(a => S(a, "name"))),
-                ["verwirklichungen"] = new JsonArray(Verwirklichungen.Where(u => Basis(S(u, "aus")) == Basis(t)).Select(u => (JsonNode)new JsonObject
+                ["meldungen"] = new JsonArray(MeldungsUebersetzungen.Where(u => Basis(S(u, "aus")) == Basis(t)).Select(u => (JsonNode)new JsonObject
                 {
                     ["uebersetzung"] = S(u, "name"), ["karte"] = "ue:" + S(u, "_id"), ["meldung"] = S(u, "ein"),
-                    ["quellarten"] = Arr(MeldendeQuellarten(Basis(S(u, "ein"))).Select(q => S(q, "name"))),
+                    ["ohneEingang"] = Arr(Meldende(Basis(S(u, "ein"))).Select(q => S(q, "name"))),
                 }).ToArray()),
             }).ToArray()),
         };
@@ -254,8 +254,8 @@ public sealed partial class Sicht
 
     /// <summary>
     /// Der Baukasten der Anwendung (<c>board.sicht.baukasten</c>): Funktionen (mit Verwendung in Graphen, den Typargumenten generischer und ihrem
-    /// Katalog — <c>null</c> = in der Anwendung), die Kataloge, die die Anwendung nutzt, Graphen, die Quellarten (der Anwendung und des Frameworks: was
-    /// sie melden, ihre Konfig und welche Akteure sie über eine Übersetzung der Akteur-Seite verwirklichen), Technik (mit Umsetzungen und Nutzern),
+    /// Katalog — <c>null</c> = in der Anwendung), die Kataloge, die die Anwendung nutzt, Graphen, die Funktionen ohne Eingang (der Anwendung und des Frameworks: was
+    /// sie melden, ihre Konfig und für welche Akteure sie über eine Übersetzung hineingeben können), Technik (mit Umsetzungen und Nutzern),
     /// Konfig-Records und die Nachrichten, die Funktionen ausgeben (Commands ohne Ziel und Hinweise, deren Besitzer eine Funktion ist).
     /// </summary>
     public JsonObject Baukasten()
@@ -277,18 +277,18 @@ public sealed partial class Sicht
         {
             ["karte"] = "gr:" + S(g, "_id"), ["name"] = S(g, "name"), ["verwendet"] = Arr(Verwendet(S(g, "name")).Where(x => x != "gr:" + S(g, "_id"))),
         }).ToArray());
-        var quellarten = new JsonArray(_quellarten.Select(q =>
+        var quellarten = new JsonArray(_ohneEingang.Select(q =>
         {
             var o = new JsonObject
             {
                 ["name"] = S(q, "name"), ["meldet"] = Arr(Meldet(q)), ["konfig"] = Arr(Alle(q["konfigs"]).Select(c => S(c, "record"))),
                 ["framework"] = B(q, "framework"),
-                ["verwirklicht"] = new JsonArray(Verwirklicht(q).Select(x => (JsonNode)new JsonObject
+                ["fuer"] = new JsonArray(HineinFuer(q).Select(x => (JsonNode)new JsonObject
                 {
                     ["akteur"] = S(x.Akteur, "name"), ["uebersetzungen"] = Arr(x.Uebersetzungen.Select(u => S(u, "name"))),
                 }).ToArray()),
             };
-            if (QuellartKarte(q) is { } karte) o["karte"] = karte;
+            if (OhneEingangKarte(q) is { } karte) o["karte"] = karte;
             if (S(q, "katalog") is { Length: > 0 } kat) o["katalog"] = kat;
             if (S(q, "zustand") is { Length: > 0 } z) o["zustand"] = z;
             return (JsonNode)o;
@@ -297,10 +297,10 @@ public sealed partial class Sicht
         {
             ["karte"] = "fb:" + S(t, "_id"), ["name"] = S(t, "name"),
             ["umsetzungen"] = Arr(Alle(t["umsetzungen"]).Select(u => S(u, "name"))),
-            ["genutztVon"] = Arr(GerufenNutzer(t).Select(f => "fb:" + S(f, "_id")).Concat(QuellartNutzer(t).Select(q => "qa:" + S(q, "_id")))),
+            ["genutztVon"] = Arr(GerufenNutzer(t).Select(f => "fb:" + S(f, "_id")).Concat(OhneEingangNutzer(t).Select(q => "oe:" + S(q, "_id")))),
         }).ToArray());
         var konfig = new JsonArray(_bausteinFunktionen.SelectMany(f => Alle(f["konfigs"]).Select(c => (Record: S(c, "record"), Felder: c["felder"], Karte: "fb:" + S(f, "_id"))))
-            .Concat(_quellarten.Where(q => !B(q, "framework")).SelectMany(q => Alle(q["konfigs"]).Select(c => (Record: S(c, "record"), Felder: c["felder"], Karte: "qa:" + S(q, "_id")))))
+            .Concat(_ohneEingang.Where(q => !B(q, "framework")).SelectMany(q => Alle(q["konfigs"]).Select(c => (Record: S(c, "record"), Felder: c["felder"], Karte: "oe:" + S(q, "_id")))))
             .GroupBy(x => x.Record, StringComparer.Ordinal).Select(x => (JsonNode)new JsonObject
             {
                 ["name"] = x.Key, ["felder"] = Arr(Alle(x.First().Felder).Select(fe => S(fe, "feld"))),
@@ -313,7 +313,7 @@ public sealed partial class Sicht
         var kataloge = Arr(KatalogNamen());
         return new JsonObject
         {
-            ["funktionen"] = funktionen, ["kataloge"] = kataloge, ["graphen"] = graphen, ["quellarten"] = quellarten, ["technik"] = technik, ["konfig"] = konfig,
+            ["funktionen"] = funktionen, ["kataloge"] = kataloge, ["graphen"] = graphen, ["ohneEingang"] = quellarten, ["technik"] = technik, ["konfig"] = konfig,
             ["nachrichten"] = nachrichten,
         };
     }

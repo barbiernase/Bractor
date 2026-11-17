@@ -116,7 +116,7 @@ public sealed class Instanzen(string slnRoot, Umgebungen umgebungen)
     /// </summary>
     public static JsonObject FunktionsSchema(JsonObject board, string art)
     {
-        var q = Liste(board["quellarten"]).FirstOrDefault(x => S(x, "name") == art) ?? throw new ArgumentException($"Keine Funktion ohne Eingang „{art}“.");
+        var q = Liste(board["ohneEingang"]).FirstOrDefault(x => S(x, "name") == art) ?? throw new ArgumentException($"Keine Funktion ohne Eingang „{art}“.");
         var funktionen = Liste(board["bausteinFunktionen"])
             .GroupBy(f => S(f, "name"), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var konfigs = new JsonArray();

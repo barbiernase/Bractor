@@ -4,7 +4,7 @@
   // Vertrags-Fakten aus dem Rahmen (vom Extractor aus dem Code gelesen).
   const ID_FELD=()=>((MODEL.rahmen&&MODEL.rahmen.aggregatIdFeld)||"");
   const KINDINFO={command:["Command","cmd"],event:["Event","evt"],rejection:["Ablehnung","rej"],valueobject:["Value Object","vo"],konfig:["Konfiguration","vo"],query:["Query","qry"],queryresponse:["Response","qrsp"],};
-  let MODEL={schemaVersion:"2",akteure:[],clients:[],records:[],enums:[],aggregate:[],decider:[],applier:[],states:[],readModels:[],stores:[],projektionen:[],reader:[],codeKarten:[],graphen:[],quellarten:[],bausteinFunktionen:[]};
+  let MODEL={schemaVersion:"2",akteure:[],clients:[],records:[],enums:[],aggregate:[],decider:[],applier:[],states:[],readModels:[],stores:[],projektionen:[],reader:[],codeKarten:[],graphen:[],ohneEingang:[],bausteinFunktionen:[]};
   let NID=1;
   // Die ANSICHT (Werkbank P7.2): Positionen, Domänen-Filter, Akteur-Reihenfolge und die 🤖-Knoten — eine Datei auf dem Server
   //   (.werkbank/ansicht.json, Schlüssel = Karten-Id). Sie gehört weder zum Code noch zum Board; der Code ist die einzige Wahrheit.
@@ -34,11 +34,11 @@
     m.bausteinFunktionen=m.bausteinFunktionen||[];m.bausteinFunktionen.forEach(f=>{f.eingaenge=f.eingaenge||[];f.umsetzungen=f.umsetzungen||[];
       f.methoden=f.methoden||[];f.methoden.forEach(x=>{x.parameter=x.parameter||[];});f.umsetzungen.forEach(u=>{u.konstruktor=u.konstruktor||[];});});
     // Graph (docs/04 §4.4): record X(Knoten…) : IGraph — je Knoten Typ, Name, [Kopf], [Von(nameof(…))] (verlierbar je Quelle). Köpfe, Ausgänge und
-    //   Kanten liefert der Server (abgeleitet). Ein Graph kennt keine Quelle: Quellarten (IQuellart) sind Parameter einer App.
+    //   Kanten liefert der Server (abgeleitet). Eine Funktion ohne Eingang ist kein Knoten eines Graphen.
     m.graphen=m.graphen||[];m.graphen.forEach(g=>{if(!g._id)g._id="graph:"+g.name;g.knoten=g.knoten||[];g.knoten.forEach(k=>{k.von=k.von||[];k.verlierbar=k.verlierbar||[];});});
     m.uebersetzungen=m.uebersetzungen||[];m.uebersetzungen.forEach(u=>{if(!u._id)u._id="uebersetzung:"+u.name;u.felder=u.felder||[];});
-    // Quellart (IQuellart, docs/04 §4.7): was sie meldet (IMeldung), ihr Konstruktor, ihr Katalog — framework = Core/Katalog. Kein Knoten eines Graphen.
-    m.quellarten=m.quellarten||[];m.quellarten.forEach(q=>{q.meldet=q.meldet||[];q.konstruktor=q.konstruktor||[];});
+    // Funktion ohne Eingang (docs/04 §4.7): was sie meldet (IMeldung), ihr Konstruktor, ihr Katalog — framework = Core/Katalog. Kein Knoten eines Graphen.
+    m.ohneEingang=m.ohneEingang||[];m.ohneEingang.forEach(q=>{q.meldet=q.meldet||[];q.konstruktor=q.konstruktor||[];});
     m.clients=m.clients||[];m.clients.forEach(c=>{if(!c._id)c._id="cl"+(NID++);c.verkoerpert=c.verkoerpert||[];c.kenntnis=c.kenntnis||[];});
     // Jedes Objekt-Feld bekommt eine stabile _id → Feld-Ports eindeutig (auch bei gleichnamigen Feldern) und rename-fest.
     const stampFelder=arr=>(arr||[]).forEach(f=>{if(f&&!f._id)f._id="f"+(NID++);});
@@ -406,8 +406,8 @@
         {kachel:u.name+"."+x.methode,impl:ii,methode:x.methode})))
         // Funktion: je Auf sein Rumpf; Platz „funktion|Klasse|Eingang“ — ✎ und 🤖 wie überall.
         :(r.eingaenge||[]).map((e,ei)=>T("Auf("+e.eingang+")",e.rumpf,e._ort,"funktion|"+r.name+"|"+e.eingang,true,{kachel:r.name+".Auf("+e.eingang+")",ein:ei}));
-      // Quellart (IQuellart, eigene im Katalog): ihr Lausche-Rumpf — Platz „funktion|Klasse|Lausche“ (SlotInventar), ✎ und 🤖 wie überall.
-      case "quellart":return [T("Lausche",r.lauscheRumpf,r._lausche,"funktion|"+r.name+"|Lausche",true,{kachel:r.name+".Lausche"})];
+      // Funktion ohne Eingang (eigene im Katalog): der Rumpf ihres Auf — Platz „funktion|Klasse|Auf“ (SlotInventar), ✎ und 🤖 wie überall.
+      case "ohneEingang":return [T("Auf",r.selbstRumpf,r._selbst,"funktion|"+r.name+"|Auf",true,{kachel:r.name+".Auf"})];
       case "client":return (r.implementierungen||[]).length?(r.implementierungen||[]).flatMap(im=>(im.rumpfe||[]).map(x=>T(im.klasse+"."+x.methode,x.rumpf,null,
         "zusage|"+clientAnzeige(r)+"|"+x.event+"@"+im.klasse,im.klasse+"."+x.methode,{python:{datei:im.datei,klasse:im.klasse,methode:x.methode,signatur:x.signatur||null},event:x.event,impl:im}))):null;
     }
@@ -1005,7 +1005,7 @@
   //    Applier→Aggregat(rechts) · Applier→State-Feld(oben, optionale Zuweisungs-Markierung).
   const SVGNS="http://www.w3.org/2000/svg";
   const GRID=20;
-  const NODELABEL={host:"Host",graph:"Graph",bausteinfunktion:"Funktion",akteur:"Akteur",client:"Client",command:"Command",event:"Event",rejection:"Ablehnung",valueobject:"Value Object",enum:"Enum",aggregate:"Aggregat",decider:"Decider",applier:"Applier",query:"Query",queryresponse:"Response",readmodel:"Read Model",store:"Store",projektion:"Projektion",reader:"Reader",rumpf:"Code",code:"Code",state:"State",konfig:"Konfiguration",handle:"Handle",fn:"Store-Fn",gerufen:"Technik"};
+  const NODELABEL={host:"Host",graph:"Graph",bausteinfunktion:"Funktion",akteur:"Akteur",client:"Client",command:"Command",event:"Event",rejection:"Ablehnung",valueobject:"Value Object",enum:"Enum",aggregate:"Aggregat",decider:"Decider",applier:"Applier",query:"Query",queryresponse:"Response",readmodel:"Read Model",store:"Store",projektion:"Projektion",reader:"Reader",rumpf:"Code",code:"Code",state:"State",konfig:"Konfiguration",handle:"Handle",fn:"Store-Fn",gerufen:"Technik",ohneEingang:"Funktion ohne Eingang"};
   let PAN={x:40,y:30,s:1}, canvas=null, world=null, svg=null, svgTop=null, SLOTS={};
   // Typ-Navigation: HLKIND = aktuell hervorgehobener Node-Typ (Board+Minimap); JUMPIX = Sprung-Cursor je Typ.
   let HLKIND=null; const JUMPIX={};
@@ -1927,7 +1927,7 @@
   function flPassend(fk,p){if(!FLPORT)return false;const a=FLPORT,start=a.art==="uebersetzen"?"uebersetzen|"+a.typ:a.art+"|"+a.karte;
     return ((FL().anschluss||{})[start]||[]).includes(fk.id+"|"+p.richtung+"|"+p.typ);}
   function flMarkiere(){if(!world)return;let n=0;world.classList.toggle("auswahl",!!FLPORT);
-    if(!FLPORT)world.querySelectorAll(".fl-g-port.start").forEach(x=>x.classList.remove("start"));
+    if(!FLPORT)world.querySelectorAll(".fl-g-port.start,.fl-fi-port.start").forEach(x=>x.classList.remove("start"));
     world.querySelectorAll(".gnode2.fk").forEach(el=>{const fk=FLKARTE.get(el.dataset.id);if(!fk)return;let hat=false;
       el.querySelectorAll("[data-port]").forEach(pe=>{const i=pe.dataset.port.indexOf("|"),p=fk.ports.find(q=>q.richtung===pe.dataset.port.slice(0,i)&&q.typ===pe.dataset.port.slice(i+1));
         const ja=!!p&&flPassend(fk,p);pe.classList.toggle("kand",ja);if(ja){hat=true;n++;}});
@@ -1947,6 +1947,14 @@
     world.querySelectorAll(".fl-g-port.start").forEach(x=>x.classList.remove("start"));if(pe)pe.classList.add("start");
     deFlash(n?"ℹ "+typ+": jetzt den Command am Eingang eines Aggregats anklicken — es entsteht eine Übersetzung · Esc bricht ab"
       :"ℹ Kein Command an einem Aggregat auf der Fläche (oder alle übersetzen "+typ+" schon)",true);
+    if(!n){FLPORT=null;flMarkiere();}}
+  // Klick auf eine Meldung am Ausgangsport einer Instanz: die Commands an Aggregaten und an den Köpfen der Graphen leuchten auf, die sie noch nicht
+  //   übersetzen (der Server rechnet es, anschluss „uebersetzen|<Meldung>“) — ein Klick darauf legt die Übersetzung an.
+  function flMeldungStart(fk,typ,pe){if(FLPORT&&FLPORT.art==="uebersetzen"&&FLPORT.typ===komBasis(typ)){FLPORT=null;flMarkiere();return;}
+    FLPORT={art:"uebersetzen",typ:komBasis(typ),karte:fk.id};const n=flMarkiere();
+    world.querySelectorAll(".fl-fi-port.start").forEach(x=>x.classList.remove("start"));if(pe)pe.classList.add("start");
+    deFlash(n?"ℹ "+typ+": jetzt einen Command an einem Aggregat oder den Kopf eines Graphen anklicken — es entsteht eine Übersetzung · Esc bricht ab"
+      :"ℹ Kein freier Command an einem Aggregat oder Kopf eines Graphen auf der Fläche (oder alle übersetzen "+typ+" schon)",true);
     if(!n){FLPORT=null;flMarkiere();}}
   function flLoesen(fk,p){if(fk.art==="projektion"){const pr=projektionVonKarte(fk);if(pr){pr.handles=(pr.handles||[]).filter(x=>x.event!==p.typ);gTitel(pr.name+": Auf("+p.typ+") entfernt");render();}}}
   const flLoesbar=(fk,p)=>!!p.loesbar;
@@ -2013,16 +2021,15 @@
       {t:"👤 Ein Akteur darf einen Eingang direkt … (im Modal Akteure und Clients)",fn:()=>aktOeffne(MODEL.akteure[0]?"akt:"+MODEL.akteure[0]._id:"")},
       ...ein.map(t=>({t:"↦ "+t+" aus einer Nachricht einer Domäne …",fn:()=>komKopfUebersetzung(t,ev)}))]);}
   // ══ RECHNER UND APP-INSTANZEN AUF DER FLÄCHE (docs/10 §10.9, docs/10 E18): je Rechner des Pools der aktiven Umgebung eine Karte in der
-  //   Spalte Rechner — Adresse, ob er zum Backend gehört, je App-Instanz eine Zeile (App, Port) und darunter ihre Quellen (Quellart, ↦ Nachricht, für
-  //   welchen Akteur, die wichtigsten Werte, Befunde wie beim Start). Von der Instanz geht eine Kante zum Client, den die App umsetzt, von jeder Quelle eine
-  //   zum Akteur, für den sie hineingibt. Was dort steht, rechnet der Server (flaeche.rechner[Umgebung]); „＋ App“ an der Karte, Doppelklick auf eine
+  //   Spalte Rechner — Adresse, ob er zum Backend gehört, je App-Instanz eine Zeile (App, Port, Befunde wie beim Start). Von der Instanz geht eine
+  //   Kante zum Client, den die App umsetzt; von jeder Instanz einer Funktion ohne Eingang eine zur Übersetzung ihrer Meldung. Was dort steht, rechnet der Server (flaeche.rechner[Umgebung]); „＋ App“ an der Karte, Doppelklick auf eine
   //   Instanz öffnet ihr Formular, ✕ entfernt sie — jedes eine Geste an apps/<instanz>.json (↶).
   const appId=n=>"host:app:"+n;
   const appPfad=n=>"/api/werkbank/app/"+encodeURIComponent(flUmgebung()||"")+"/"+encodeURIComponent(n);
   const clientName=fk=>{const c=aktVonKarte(fk.karte);return c?c.name:fk.name;};
   function flRechnerInnen(fk){const R=flRe(),r=R.pool.find(x=>x.name===fk.name)||{name:fk.name,dort:[],befunde:[]},box=h("div",{class:"fl-cl"});
     ["pointerdown"].forEach(x=>box.addEventListener(x,e=>e.stopPropagation()));
-    const wer=(r.dort||[]).map(d=>d.art==="backend"?"das Backend":d.art==="instanz"?"⬡ Instanz "+d.name:"📦 "+d.name);
+    const wer=(r.dort||[]).map(d=>d.art==="backend"?"das Backend":d.art==="instanz"?"⬡ Instanz "+d.name:d.art==="funktion"?"ƒ "+d.name:"📦 "+d.name);
     box.append(h("div",{class:"fl-re-z"+((r.befunde||[]).length?" befund":""),title:r.name+" · "+(r.adresse||"keine Adresse")+(wer.length?"\nhier: "+wer.join(", "):"\nnoch nichts zugewiesen")},
       h("span",{class:"fl-re-a"},!r.adresse?"⚠ keine Adresse":r.adresse===r.name?"":"📍 "+r.adresse),r.backend?h("span",{class:"fl-re-tag"},"Backend"):null,
       h("button",{class:"fl-re-x",title:"Adresse ändern",onclick:e=>{e.stopPropagation();reAdresse(r,e);}},"✎"),
@@ -2030,7 +2037,7 @@
         onclick:async e=>{e.stopPropagation();if(!confirm("Rechner "+r.name+" aus dem Pool von „"+flUmgebung()+"“ nehmen?"))return;await instanzGeste(rechnerPfad(r.name),"DELETE",undefined,"🖥 Rechner "+r.name+" entfernt");}},"✕")));
     (r.befunde||[]).forEach(b=>box.append(h("div",{class:"fl-re-bef"},"⚠ "+b)));
     const apps=(r.dort||[]).filter(d=>d.art==="app");
-    apps.forEach(d=>{const A=(R.apps||{})[d.name]||{quellen:[],befunde:[]},bef=A.befunde||[];
+    apps.forEach(d=>{const A=(R.apps||{})[d.name]||{befunde:[]},bef=A.befunde||[];
       const z=h("div",{class:"fl-cl-z app"+(bef.length?" befund":""),title:"App-Instanz "+d.name+" · "+(A.app||"?")+(A.client?" — setzt "+A.client+" um":"")+(A.port?" · Port "+A.port:"")
           +(A.token?" · Token "+A.token:"")+(bef.length?"\n⚠ "+bef.join("\n⚠ "):"")+"\nDoppelklick: Formular",
         ondblclick:ev=>{ev.stopPropagation();komKarte(appId(d.name));},onclick:ev=>ev.stopPropagation()},
@@ -2039,20 +2046,81 @@
           h("button",{class:"ag-los",title:"App-Instanz "+d.name+" entfernen",onclick:ev=>{ev.stopPropagation();
             menueFix(ev.clientX,ev.clientY,"✕ App-Instanz "+d.name+" entfernen?",[{hinweis:"umgebungen/"+flUmgebung()+"/apps/"+d.name+".json (↶ nimmt es zurück)"},
               {t:"✕ entfernen",gefahr:1,fn:()=>instanzGeste(appPfad(d.name),"DELETE",undefined,"📦 App-Instanz "+d.name+" entfernt")}]);}},"✕")));
-      z.dataset.app=d.name;box.append(z);
-      (A.quellen||[]).forEach(q=>{const qb=q.befunde||[];
-        const qz=h("div",{class:"fl-cl-z quelle"+(qb.length?" befund":""),title:"Quelle "+q.name+" · "+q.quellart+(q.akteur?" für "+q.akteur:"")
-            +((q.gibt||[]).length?" · "+q.gibt.map(g=>g.uebersetzung+" ↦ "+g.typ).join(", "):"")
-            +"\nläuft im Rechnerdienst von "+(A.rechner||"?")+" und gibt über die Leitung hinein"+(qb.length?"\n⚠ "+qb.join("\n⚠ "):"")+"\nDoppelklick: Formular der Instanz",
-          ondblclick:ev=>{ev.stopPropagation();komKarte(appId(d.name));},onclick:ev=>ev.stopPropagation()},
-          h("div",{class:"fl-cl-t"},h("span",{},"⚡ "+q.name),h("span",{class:"fl-cl-art"},q.quellart),qb.length?h("span",{class:"gdiag warn"},"⚠ "+qb.length):null),
-          ...(q.gibt||[]).map(g=>h("div",{class:"fl-cl-w"},"↦ "+g.typ+(q.akteur?" · für 👤 "+q.akteur:""))),
-          ...(q.kurz||[]).map(k=>h("div",{class:"fl-cl-w leise",title:k},k)));
-        qz.dataset.eingang=d.name+"/"+q.name;box.append(qz);});
-      if(A.selbst)box.append(h("div",{class:"fl-cl-w leise fl-cl-selbst",title:"Die übrigen Commands des Clients gibt die App selbst hinein (Oberfläche, Code)"},
-        "übrige "+A.selbst+" Commands: die App selbst"));});
-    if(!apps.length)box.append(h("div",{class:"fl-cl-w leise"},"noch keine App — ＋ App"));
+      z.dataset.app=d.name;box.append(z);});
+    const fns=(r.dort||[]).filter(d=>d.art==="funktion");
+    fns.forEach(d=>box.append(flFunktionsZeile(fk,d.name,(R.funktionen||{})[d.name]||{funktion:d.funktion,meldet:[],kurz:[],befunde:[]})));
+    if(!apps.length&&!fns.length)box.append(h("div",{class:"fl-cl-w leise"},"noch nichts — ＋ App · ＋ Instanz"));
     return box;}
+  // ── Die INSTANZ EINER FUNKTION OHNE EINGANG (docs/04 §4.7) in der Karte ihres Rechners: „ƒ linie1 · Dateiwaechter“, für wen sie hineingibt (der Akteur
+  //   aus dem Token), je Meldung ein Ausgangsport — von dort führt die Kante zur Übersetzung, die sie nach dem Typ nimmt; ein Klick auf den Port hebt die
+  //   Commands hervor, in die sie übersetzt werden kann (an einem Aggregat oder am Kopf eines Graphen), ein Klick dort legt die Übersetzung an. ✎ zeigt
+  //   die Werte ihrer Konfig in der Zeile, jede Änderung ist eine Geste an funktionen/<instanz>.json (↶); ✕ entfernt die Instanz. Gerechnet hat alles
+  //   der Server (flaeche.rechner[Umgebung].funktionen). ──
+  const funktionPfad=n=>"/api/werkbank/funktion/"+encodeURIComponent(flUmgebung()||"")+"/"+encodeURIComponent(n);
+  let FL_FI_EDIT=null;const FI_SCHEMA={};
+  function flFunktionsZeile(fk,name,F){const bef=F.befunde||[],offen=FL_FI_EDIT===name;
+    const z=h("div",{class:"fl-cl-z funktion"+(bef.length?" befund":"")+(offen?" offen":""),
+        title:"Instanz "+name+" der Funktion "+(F.funktion||"?")+(F.token?" · Token "+F.token:"")+(F.port?" · Port "+F.port:"")
+          +"\numgebungen/"+(flUmgebung()||"?")+"/funktionen/"+name+".json — läuft im Rechnerdienst von "+fk.name+(bef.length?"\n⚠ "+bef.join("\n⚠ "):""),
+        onclick:ev=>ev.stopPropagation(),ondblclick:ev=>{ev.stopPropagation();FL_FI_EDIT=offen?null:name;render();}},
+      h("div",{class:"fl-cl-t"},h("span",{},"ƒ "+name),h("span",{class:"fl-cl-art"},F.funktion||"?"),
+        bef.length?h("span",{class:"gdiag warn",title:bef.join("\n")},"⚠ "+bef.length):null,
+        h("button",{class:"ag-los fl-fi-x",title:offen?"Werte zuklappen":"Werte der Instanz bearbeiten",onclick:ev=>{ev.stopPropagation();FL_FI_EDIT=offen?null:name;render();}},offen?"▴":"✎"),
+        h("button",{class:"ag-los",title:"Instanz "+name+" entfernen",onclick:ev=>{ev.stopPropagation();
+          menueFix(ev.clientX,ev.clientY,"✕ Instanz "+name+" entfernen?",[{hinweis:"umgebungen/"+flUmgebung()+"/funktionen/"+name+".json (↶ nimmt es zurück)"},
+            {t:"✕ entfernen",gefahr:1,fn:()=>{if(FL_FI_EDIT===name)FL_FI_EDIT=null;instanzGeste(funktionPfad(name),"DELETE",undefined,"ƒ Instanz "+name+" entfernt");}}]);}},"✕")),
+      h("div",{class:"fl-cl-w"+(F.akteur?"":" leise")},F.akteur?"für 👤 "+F.akteur:"noch kein Akteur — eine Übersetzung bzw. ein Token fehlt"));
+    // Je Meldung ein Ausgangsport: die Kante zur Übersetzung beginnt hier; ein Klick sucht ein Ziel für eine neue Übersetzung.
+    (F.meldet||[]).forEach(m=>{const us=m.uebersetzungen||[];
+      const pe=h("div",{class:"fl-fi-port"+(us.length?"":" frei"),title:m.typ+" — "+(us.length?"übersetzt von "+us.map(u=>u.name+" ↦ "+u.ziel).join(", ")+"\n":"noch keine Übersetzung\n")
+          +"Klick: einen Command an einem Aggregat oder den Kopf eines Graphen anklicken — es entsteht eine Übersetzung",
+          onclick:ev=>{ev.stopPropagation();flMeldungStart(fk,m.typ,pe);}},
+        h("span",{class:"fl-fi-pl"},"▸ "+m.typ),h("span",{class:"fl-fi-ziel"},us.length?"↦ "+us.map(u=>u.ziel).join(", "):"＋ ↦"),h("span",{class:"fl-fi-dot"}));
+      pe.dataset.eingang=name+"|"+komBasis(m.typ);z.append(pe);});
+    if(!offen)(F.kurz||[]).forEach(k=>z.append(h("div",{class:"fl-cl-w leise",title:k},k)));
+    else z.append(flFunktionsWerte(fk,name,F));
+    return z;}
+  // ✎ in der Zeile: Token, bei einer Annahme der Port, je Technik mit mehreren Umsetzungen die Wahl und die Felder ihrer Konfig — das Formular rechnet der
+  //   Server (/api/werkbank/funktionsschema); jede Änderung wird sofort geschrieben (eine Geste, ↶).
+  function flFunktionsWerte(fk,name,F){const box=h("div",{class:"fl-fi-werte"});
+    ["pointerdown","click","dblclick","wheel","keydown"].forEach(x=>box.addEventListener(x,e=>e.stopPropagation()));
+    const roh=(WB.funktionen||{})[name];if(!roh){box.append(h("div",{class:"fl-cl-w leise"},"lädt …"));return box;}
+    const wert=JSON.parse(JSON.stringify(roh)),schreibe=feld=>instanzGeste(funktionPfad(name),"POST",instSauber(wert),"ƒ "+name+": "+feld);
+    const zeile=(t,el,tt)=>h("div",{class:"fl-fi-z",title:tt||""},h("span",{class:"fl-fi-l"},t),el);
+    const wirkt=(el,feld)=>{el.addEventListener("change",()=>schreibe(feld));return el;};
+    {const tokens=(((WB.umg||{}).Identitaeten||{}).Tokens)||{},s=h("select",{onchange:e=>instSetze(wert,"Token",e.target.value||null)},h("option",{value:""},"— ohne"));
+      [...Object.keys(tokens).sort(),...(wert.Token&&!(wert.Token in tokens)?[wert.Token]:[])].forEach(t=>{const o=h("option",{value:t},t+(t in tokens?" · "+[].concat(tokens[t]).join(", "):" ⚠ unbekannt"));
+        if(t===wert.Token)o.selected=true;s.append(o);});
+      box.append(zeile("Token",wirkt(s,"Token"),"In wessen Namen sie hineingibt: der erste Akteur des Tokens, der darf, was ihre Übersetzungen machen"));}
+    if(F.annahme)box.append(zeile("Port",wirkt(h("input",{value:wert.Port??"",placeholder:"Pflicht",oninput:e=>{const v=e.target.value.trim();if(/^\d+$/.test(v)&&Number(v)>0)wert.Port=Number(v);else delete wert.Port;}}),"Port"),
+      "Unter welchem Port der Rechnerdienst die Aufrufe annimmt — je Rechner eindeutig"));
+    const felder=h("div",{});box.append(felder);
+    const zeichne=sch=>{felder.textContent="";
+      if(sch.fehler){felder.append(h("div",{class:"fl-cl-w leise"},"⚠ "+sch.fehler));return;}
+      (sch.technik||[]).forEach(t=>{wert.Technik=wert.Technik||{};const s=h("select",{onchange:e=>instSetze(wert.Technik,t.schnittstelle,e.target.value||null)},h("option",{value:""},"— wählen"));
+        t.umsetzungen.forEach(u=>{const o=h("option",{value:u},u);if(wert.Technik[t.schnittstelle]===u)o.selected=true;s.append(o);});felder.append(zeile("⚙ "+t.schnittstelle,wirkt(s,t.schnittstelle)));});
+      (sch.konfigs||[]).forEach(c=>(c.felder||[]).forEach(f=>felder.append(zeile(f.feld,wirkt(instFeld(wert,f.feld,f.typ.replace(/\?$/,""),{standard:f.standard,werte:f.werte}),f.feld),
+        c.record+" · "+f.typ+(f.feld==="Schluessel"?" — ein Geheimnis: als ${env:NAME} eintragen":"")))));};
+    const art=F.funktion||wert.Funktion||"";
+    if(FI_SCHEMA[art])zeichne(FI_SCHEMA[art]);
+    else{felder.append(h("div",{class:"fl-cl-w leise"},"lädt …"));
+      wbJson("/api/werkbank/funktionsschema?funktion="+encodeURIComponent(art)).catch(e=>({fehler:e.message})).then(sch=>{if(!sch.fehler)FI_SCHEMA[art]=sch;zeichne(sch);});}
+    return box;}
+  // ＋ Instanz an einem Rechner: erst die Funktion ohne Eingang (aus dem Code), dann der Name der Instanz, dann das Token; danach stehen ihre Werte offen.
+  function flInstanzNeu(fk,ev){const u=flUmgebung(),fns=[...(MODEL.ohneEingang||[])].sort((x,y)=>(x.framework?1:0)-(y.framework?1:0)||x.name.localeCompare(y.name,"de"));
+    if(!u){deFlash("⚠ Keine Umgebung gewählt",false);return;}
+    if(!fns.length){menueFix(ev.clientX,ev.clientY,"＋ Instanz auf "+fk.name,[{hinweis:"Noch keine Funktion ohne Eingang — eine legt man im Katalog-Modal an."}]);return;}
+    const vergeben=n=>!!(WB.funktionen||{})[n]||!!(flRe().funktionen||{})[n];
+    const benennen=f=>{let v=f.name.toLowerCase(),i=1;while(vergeben(v+(i>1?i:"")))i++;v+=i>1?i:"";
+      frageFix(ev.clientX,ev.clientY,"ƒ "+f.name+" auf "+fk.name,v,"Name der Instanz (Datei funktionen/<name>.json; Buchstaben, Ziffern, - und _)",n=>{
+        if(!/^[A-Za-z0-9_-]+$/.test(n))return "Ein Name aus Buchstaben, Ziffern, - und _";
+        if(vergeben(n))return n+" gibt es schon";
+        const tokens=(((WB.umg||{}).Identitaeten||{}).Tokens)||{},anlegen=t=>{const inhalt={Funktion:f.name,Rechner:fk.name};if(t)inhalt.Token=t;
+          instanzGeste(funktionPfad(n),"POST",inhalt,"ƒ Instanz "+n+" auf "+fk.name).then(ok=>{if(ok){FL_FI_EDIT=n;render();}});};
+        setTimeout(()=>{const ts=Object.keys(tokens).sort();if(!ts.length){anlegen(null);return;}
+          menueFix(ev.clientX,ev.clientY,"ƒ "+n+" — in wessen Namen gibt sie hinein?",[{hinweis:"Das Token nennt Akteure; es gibt der erste hinein, der darf, was die Übersetzungen machen"},
+            ...ts.map(t=>({t:"🪪 "+t+" · "+[].concat(tokens[t]).join(", "),fn:()=>anlegen(t)})),{t:"— ohne Token",fn:()=>anlegen(null)}]);},0);return null;});};
+    menueFix(ev.clientX,ev.clientY,"＋ Instanz auf "+fk.name+" in „"+u+"“ — welche Funktion?",fns.map(f=>({t:"ƒ "+f.name+" · meldet "+((f.meldet||[]).join(", ")||"—")+(f.framework?" · Framework":""),fn:()=>benennen(f)})));}
   // Ein Client: die Apps, die ihn umsetzen (Code), und seine Reaktionen (er reagiert auf, was seine Akteure hören, mit dem, was sie dürfen).
   function flClientInnen(fk){const box=h("div",{class:"fl-cl"});
     (fk.apps||[]).forEach(a=>box.append(h("div",{class:"fl-cl-w",style:"cursor:pointer",title:"App "+a.name+" setzt "+fk.name+" um — Klick: im Modal",
@@ -2070,8 +2138,7 @@
         if(p&&!/^\d+$/.test(p))return "Eine Zahl oder leer";
         const inhalt={App:a.name,Rechner:fk.name};if(p)inhalt.Port=Number(p);
         instanzGeste(appPfad(n),"POST",inhalt,"📦 App-Instanz "+n+" auf "+fk.name).then(ok=>{if(ok)komKarte(appId(n));});return null;}),0);return null;});
-    menueFix(ev.clientX,ev.clientY,"＋ App auf "+fk.name+" in „"+u+"“ — welche App?",apps.map(a=>({t:"📦 "+a.name+" · setzt "+a.client+" um"
-      +((a.quellen||[]).length?" · Quellen: "+a.quellen.map(q=>q.name+" ("+q.quellart+")").join(", "):""),fn:()=>benennen(a)})));}
+    menueFix(ev.clientX,ev.clientY,"＋ App auf "+fk.name+" in „"+u+"“ — welche App?",apps.map(a=>({t:"📦 "+a.name+" · setzt "+a.client+" um",fn:()=>benennen(a)})));}
   function flKarteEl(fk){
     const pid=flPanelId(fk),n=pid?NODEBY.get(pid):null;
     const dg=n?diagFuer(n.id):[],nurWarn=dg.length>0&&dg.every(x=>x.art==="warnung");
@@ -2089,6 +2156,8 @@
         onclick:e=>{e.stopPropagation();menueFix(e.clientX,e.clientY,"✕ ↦ "+fk.name,[{t:"✕ Übersetzung entfernen",gefahr:1,fn:()=>ueEntfernen(fk.karte)}]);}},"✕"):null,
       fk.art==="rechner"?h("button",{class:"fl-ab-plus fl-cl-plus",title:"Eine App auf "+fk.name+" in „"+(flUmgebung()||"?")+"“: welche App, ihr Name, ihr Port",
         onclick:e=>{e.stopPropagation();flAppNeu(fk,e);}},"＋ App"):null,
+      fk.art==="rechner"?h("button",{class:"fl-ab-plus fl-cl-plus",title:"Die Instanz einer Funktion ohne Eingang auf "+fk.name+" in „"+(flUmgebung()||"?")+"“: welche Funktion, ihr Name, ihr Token",
+        onclick:e=>{e.stopPropagation();flInstanzNeu(fk,e);}},"＋ Instanz"):null,
       fk.art==="graph"||fk.art==="aggregate"||fk.gruppe?h("span",{class:"gx fk-kom",title:fk.art==="graph"?"Komposition öffnen (Doppelklick)":"Von innen öffnen (Doppelklick)",
         onclick:e=>{e.stopPropagation();flInnen(fk);}},"⧉"):null,
       loeschbar?h("span",{class:"gx",title:"Löschen",onclick:e=>{e.stopPropagation();delNode(n);}},"✕"):null);
@@ -2260,10 +2329,13 @@
       if(k.art==="app"){const e=ELS.get(k.von),z=e&&e.querySelector('[data-app="'+CSS.escape(k.app)+'"]'),eb=ELS.get(k.nach);if(!e||!eb)return;
         const A=z?{...lage(e,z,"aus",true),x:e.offsetLeft+e.offsetWidth}:{x:e.offsetLeft+e.offsetWidth,y:e.offsetTop+14},B={x:eb.offsetLeft,y:eb.offsetTop+14};
         const c=Math.max(40,Math.abs(B.x-A.x)*0.45);d="M"+A.x+","+A.y+" C"+(A.x+c)+","+A.y+" "+(B.x-c)+","+B.y+" "+B.x+","+B.y;}
-      // Quelle: von ihrer Zeile in der Karte des Rechners zum Port der Nachricht am Akteur (links an die Karte, auf die Höhe des Ports).
-      else if(k.art==="eingang"){const e=ELS.get(k.von),z=e&&e.querySelector('[data-eingang="'+CSS.escape(k.eingang)+'"]'),B0=punkt(k.nach,"aus",k.typ),eb=ELS.get(k.nach);
-        if(!e||!B0||!eb)return;const A=z?{...lage(e,z,"aus",true),x:e.offsetLeft+e.offsetWidth}:{x:e.offsetLeft+e.offsetWidth,y:e.offsetTop+14},B={x:eb.offsetLeft,y:B0.y};
-        const c=Math.max(40,Math.abs(B.x-A.x)*0.45);d="M"+A.x+","+A.y+" C"+(A.x+c)+","+A.y+" "+(B.x-c)+","+B.y+" "+B.x+","+B.y;}
+      // Instanz einer Funktion ohne Eingang: vom Ausgangsport ihrer Meldung in der Karte des Rechners zum Eingang der Übersetzung — durch die Lücke über
+      //   dem Band der Übersetzung, damit die Kante nicht über die Karten dazwischen läuft.
+      else if(k.art==="eingang"){const e=ELS.get(k.von),z=e&&e.querySelector('[data-eingang="'+CSS.escape(k.eingang+"|"+komBasis(k.typ))+'"]'),B=punkt(k.nach,"ein",k.typ);
+        if(!e||!B)return;const A=z?{...lage(e,z,"aus",true),x:e.offsetLeft+e.offsetWidth}:{x:e.offsetLeft+e.offsetWidth,y:e.offsetTop+14},bb=band(k.nach);
+        if(bb&&B.x-A.x>160){const gy=bb.y+FL_BAND_PAD/2;
+          d="M"+A.x+","+A.y+" C"+(A.x+50)+","+A.y+" "+(A.x+10)+","+gy+" "+(A.x+60)+","+gy+" L"+(B.x-60)+","+gy+" C"+(B.x-10)+","+gy+" "+(B.x-50)+","+B.y+" "+B.x+","+B.y;}
+        else{const c=Math.max(40,Math.abs(B.x-A.x)*0.45);d="M"+A.x+","+A.y+" C"+(A.x+c)+","+A.y+" "+(B.x-c)+","+B.y+" "+B.x+","+B.y;}}
       else if(k.art==="liest"){const e=ELS.get(k.von),r=FLGEO.gruppen.get(k.nach);if(!e||!r)return;
         const A={x:e.offsetLeft+e.offsetWidth/2,y:e.offsetTop+e.offsetHeight},B={x:(r.x1+r.x2)/2,y:r.y1};
         d="M"+A.x+","+A.y+" C"+A.x+","+(A.y+120)+" "+B.x+","+(B.y-120)+" "+B.x+","+B.y;}
@@ -2290,12 +2362,12 @@
   //   Knoten mit Pfad als Namen, seinem lokalen Namen und dem Graphen, dem er gehört; Gesten treffen diesen Graphen (komOrt).
   const komFlach=id=>{const d=komDaten(id);return d&&d.flach?{...d,...d.flach}:d;};
   const komOrt=(id,k)=>({id:(k&&k.graph)||id,name:(k&&k.lokal)||(k&&k.name)});
-  const KOM_LEER={funktionen:[],graphen:[],quellarten:[],technik:[],konfig:[],nachrichten:[]};
+  const KOM_LEER={funktionen:[],graphen:[],ohneEingang:[],technik:[],konfig:[],nachrichten:[]};
   const komBaukasten=()=>SICHT().baukasten||KOM_LEER;
   const komBasis=t=>String(t||"").split("<")[0];
   function komSorte(t){const r=MODEL.records.find(x=>x.name===komBasis(t)),k=r&&r.kind;
     return k==="event"?"event":k==="rejection"?"hinweis":k==="query"?"query":k==="queryresponse"?"antwort":"command";}
-  const KOM_SYM={funktion:"ƒ",graph:"⬡",quellart:"⚡",uebersetzung:"↦",fehlt:"⚠"};
+  const KOM_SYM={funktion:"ƒ",graph:"⬡",ohneEingang:"⚡",uebersetzung:"↦",fehlt:"⚠"};
   // Wo zuletzt gezeigt wurde — für Namensfragen, die eine Geste ohne eigenes Ereignis stellt (＋ an einem Port im Modal).
   let ZEIGER={x:240,y:160};document.addEventListener("pointerdown",e=>{ZEIGER={x:e.clientX,y:e.clientY};},true);
   // Ein Graph, der gerade angelegt wurde und sich öffnen soll, sobald der Server seine Komposition liefert.
@@ -2361,7 +2433,7 @@
   function aktRecht(a,art,typ){a[art]=[...(a[art]||[]),typ];KOM.port=null;gTitel("👤 "+a.name+(art==="darf"?" darf ":" hört ")+typ);render();}
   function aktRechtWeg(a,art,typ){a[art]=ohneX(a[art],typ);gTitel("👤 "+a.name+(art==="darf"?" darf ":" hört ")+typ+" nicht mehr");render();}
   function aktVerkoerpert(c,name){c.verkoerpert=[...(c.verkoerpert||[]),name];KOM.port=null;gTitel("🔌 "+clientAnzeige(c)+" verkörpert "+name);render();}
-  const AKT_SYM={aggregate:"▣",graph:"⬡",uebersetzung:"↦",reader:"⌕",projektion:"⇶",quellart:"⚡",akteur:"👤"};
+  const AKT_SYM={aggregate:"▣",graph:"⬡",uebersetzung:"↦",reader:"⌕",projektion:"⇶",ohneEingang:"⚡",akteur:"👤"};
   const aktGegenueberText=g=>(AKT_SYM[g.art]||"")+" "+g.name;
   // Ein Gegenüber in einer Spalte am Rand (nur Anzeige): je Typ, der zu ihm geht bzw. von ihm kommt, ein Port.
   function aktGegenueber(I,s,b,g,typ){const x="ag:"+s+":"+b+":"+g.id;
@@ -2385,12 +2457,6 @@
       hs.forEach(g=>{const gx=aktGegenueber(I,0,b,g,t);I.knoten.get(gx).seite="herkunft";I.kanten.push([gx,x]);});});
     (a.darf||[]).forEach(t=>{const zs=zielVon.get(t)||[],b=bandVon(zs[0]||null),x="ad:"+t;aktNachricht(I,x,2,b,t,{seite:"darf",wer:zs});
       zs.forEach(g=>{const gx=aktGegenueber(I,3,b,g,t);I.knoten.get(gx).seite="ziel";I.kanten.push([x,gx]);});});
-    // Seine Verwirklichungen (docs/04 §4.7) in der Spalte Herkunft, im Band der Nachricht, die sie erzeugen: Quellart ↦ Nachricht über eine Übersetzung
-    //   der Akteur-Seite; Doppelklick öffnet ihre Feldzuordnung, ✕ entfernt sie (der Server nennt die Eingänge, die sie brauchen).
-    (S.verwirklichungen||[]).forEach(v=>{const ziel=(a.darf||[]).find(t=>komBasis(t)===v.nachricht),dx=ziel?"ad:"+ziel:null,x="av:"+v.uebersetzung;
-      I.glieder.set(x,0);I.band.set(x,(dx&&I.band.get(dx))||I.baender[0]||bandVon(null));
-      I.knoten.set(x,{id:x,kind:"verwirklichung",name:(v.quellarten.length?v.quellarten.join(" · "):v.meldung)+" ↦ "+v.nachricht,v,seite:"verwirklichung"});
-      if(dx)I.kanten.push([x,dx]);});
     // Bänder nach Gegenüber (A–Z), „noch ohne Gegenüber“ zuletzt; ohne alles ein leeres Band für die gestrichelten Vorschläge.
     I.baender.sort((x,y)=>(x==="g:")-(y==="g:")||String(I.bandTitel[x]).localeCompare(String(I.bandTitel[y]),"de"));
     if(!I.baender.length){I.baender.push("g:");I.bandTitel["g:"]="noch nichts — ＋ im Spaltenkopf „hört“ bzw. „darf“";}
@@ -2399,10 +2465,7 @@
     innenZeige(de,"akteure:a:"+a.name,{I,knoten:kn,
       kopfExtra:()=>aktKopfAkteur(a,S),links:()=>aktLinksEl(a),band:x=>I.band.get(x)||"",
       fest:()=>true,
-      festKnopf:n=>n.kind==="verwirklichung"?loeschKnopf(aktVerwirklichungPlan(a,n.v),n.id):null,
-      oeffne:x=>{const n=kn(x);if(!n||n.kind!=="verwirklichung")return false;ueOeffne({karte:n.v.karte});return true;},
       ports:(n,x)=>{const ein=[],aus=[];aktPortsBasis(n,ein,aus);
-        if(n.kind==="verwirklichung")aus.push({key:n.v.nachricht,label:n.v.meldung+" ↦ "+n.v.nachricht,sorte:"command"});
         if(n.seite==="hoert")ein.push({key:n.name,label:n.name,sorte:komSorte(n.name),loese:()=>aktRechtWeg(a,"hoert",n.name)});
         if(n.seite==="darf")aus.push({key:n.name,label:n.name,sorte:komSorte(n.name),loese:()=>aktRechtWeg(a,"darf",n.name)});
         return {ein,aus};},
@@ -2418,33 +2481,12 @@
         if(n.seite==="hoert")box.append(n.wer.length?"von "+n.wer.map(aktGegenueberText).join(", "):"noch von niemandem erzeugt");
         else if(n.seite==="darf")box.append(n.wer.length?"an "+n.wer.map(aktGegenueberText).join(", "):"noch kein Empfänger");
         else if(n.kind==="gegenueber")box.append((NODELABEL[n.g.art==="aggregate"?"aggregate":n.g.art]||n.g.art||"")+(n.seite==="ziel"?" · nimmt es":" · erzeugt es"));
-        else if(n.kind==="verwirklichung"){const v=n.v;
-          box.append(h("div",{title:"Übersetzung der Akteur-Seite — Doppelklick: Felder zuordnen"},"↦ "+v.uebersetzung),
-            h("div",{class:"av-stand"+(v.offen||v.fehler?" offen":"")},v.fehler?"⚠ "+v.fehler+" Befund"+(v.fehler>1?"e":""):v.offen?"⚠ "+v.offen+" offen":"✓ alle Felder zugeordnet"));
-          if(v.gebraucht.length)box.append(h("div",{class:"kom-wo",title:v.gebraucht.join("\n")},"Eingänge: "+v.gebraucht.join(", ")));}
         return box;},
       bearbeiten:()=>h("div"),
       zeit:()=>0,name:x=>(kn(x)||{}).name||"",ein:()=>0,
-      koepfe:()=>[["Herkunft",e=>aktVerwirklichungNeu(a,S,e),"＋ Verwirklichung"],["hört",()=>wahl("hoert"),"＋"],["darf",()=>wahl("darf"),"＋"],["Ziel",null,"wohin es geht"]],
+      koepfe:()=>[["Herkunft",null,"woher es kommt"],["hört",()=>wahl("hoert"),"＋"],["darf",()=>wahl("darf"),"＋"],["Ziel",null,"wohin es geht"]],
       legen:{spalten:[0,1,2,3],baender:I.baender,bandTitel:I.bandTitel,alleTitel:true,y0:104,frei:[],folgen:[]},
       ansicht:AKT_ANSICHT});}
-  // ✕ an einer Verwirklichung: die Übersetzung fällt weg; Eingänge, die sie brauchen, starten danach nicht mehr (der Server nennt sie).
-  function aktVerwirklichungPlan(a,v){return {was:"Verwirklichung "+(v.quellarten.join(" · ")||v.meldung)+" ↦ "+v.nachricht+" ("+v.uebersetzung+")",
-    folgen:v.gebraucht.map(g=>"die Quelle "+g+" nennt sie ([Uebersetzt<…>]) — sie baut danach nicht"),grund:null,
-    tu:()=>{MODEL.uebersetzungen=(MODEL.uebersetzungen||[]).filter(u=>"ue:"+u._id!==v.karte);}};}
-  // ＋ Verwirklichung: erst die Quellart (alle), bei mehreren Meldungen die Meldung, dann ein Command seines IDarf — die Übersetzung entsteht als Code bei
-  //   den Akteuren ({Meldung}_{Ziel}_{n}, gleiche Namen gleich zugeordnet); danach steht sie in der Spalte Herkunft, Doppelklick ordnet die Felder zu.
-  function aktVerwirklichungNeu(a,S,ev){const K=((S.kandidaten||{}).verwirklichung)||{quellarten:[],nachrichten:[]};
-    const nachricht=(q,m)=>menueFix(ev.clientX,ev.clientY,"⚡ "+q.name+" · "+m.typ+" ↦ welche Nachricht von "+a.name+"?",K.nachrichten.length
-      ?K.nachrichten.map(t=>({t:"▶ "+t,fn:()=>{komUebersetzungAn(m.typ,komBasis(t),{felder:m.felder,ns:a.namespace});
-        deFlash("↦ Verwirklichung "+q.name+" ↦ "+t+" angelegt — Doppelklick ordnet die Felder zu",true);}}))
-      :[{hinweis:a.name+" darf noch keinen Command — erst ＋ im Spaltenkopf „darf“."}]);
-    const meldung=q=>(q.meldet||[]).length===1?nachricht(q,q.meldet[0])
-      :!(q.meldet||[]).length?menueFix(ev.clientX,ev.clientY,"⚡ "+q.name,[{hinweis:q.name+" meldet nichts (Lausche ohne Meldung)."}])
-      :menueFix(ev.clientX,ev.clientY,"⚡ "+q.name+" — welche Meldung?",q.meldet.map(m=>({t:"✉ "+m.typ,fn:()=>nachricht(q,m)})));
-    menueFix(ev.clientX,ev.clientY,"＋ Verwirklichung von "+a.name+" — welche Quellart?",K.quellarten.length
-      ?K.quellarten.map(q=>({t:"⚡ "+q.name+(q.framework?" (Framework)":"")+" · meldet "+(q.meldet||[]).map(m=>m.typ).join(", "),fn:()=>meldung(q)}))
-      :[{hinweis:"Keine Quellart im Code — eine eigene entsteht im Katalog-Modal."}]);}
   function aktKopfAkteur(a,S){const cs=MODEL.clients.filter(c=>(c.verkoerpert||[]).includes(a.name));
     const plan={was:"Akteur "+a.name,folgen:cs.map(c=>"🔌 "+clientAnzeige(c)+" verkörpert ihn nicht mehr"),
       tu:()=>{MODEL.akteure.splice(MODEL.akteure.indexOf(a),1);cs.forEach(c=>{c.verkoerpert=ohneX(c.verkoerpert,a.name);});KOM.aktId=null;}};
@@ -2515,47 +2557,24 @@
           datei:pk+"/"+kl.replace(/(?<=[a-z0-9])([A-Z])|(?<=[A-Z])([A-Z][a-z])/g,"_$1$2").toLowerCase()+".py",rumpfe:[],neu:true});gTitel("🐍 "+kl);render();}},"＋ 🐍 Implementierung"):null,
       loeschKnopf(plan,"client:"+c._id));}
 
-  // ══ APPS (docs/10 E18): eine App setzt einen Client um — record X(…Quellen…) : IApp<Client>. In der Mitte je Nachricht, die der Client
-  //   sendet, wer sie umsetzt: die App selbst (Standard) oder ihre Quellen (Quellart ↦ Übersetzung der Akteur-Seite); „＋ Quelle“ bietet je
-  //   Übersetzung auf diese Nachricht die Quellarten an, die ihre Meldung melden (der Server rechnet es, board.sicht.akteure.apps). Ort und Werte einer
-  //   Quelle sind Konfig der Umgebung — hier nur die Struktur (Code).
+  // ══ APPS (docs/10 E18): eine App setzt einen Client um — record X : IApp<Client>, ohne Parameter. In der Mitte, was der Client sendet: alles gibt die
+  //   App selbst hinein. Was ohne Software hineinkommt (Dateien, Takt, Webhook), ist die Instanz einer Funktion ohne Eingang auf einem Rechner — keine
+  //   Sache der App. Wo eine App läuft, sagt die Umgebung (apps/<instanz>.json).
   function aktAppNeu(c,e){
     frageFix(e.clientX,e.clientY,"📱 Neue App für "+clientAnzeige(c),"","public sealed record X : IApp<"+clientAnzeige(c)+">",n=>{
       const fe=nameFehler(n);if(fe)return fe;if(uniq(n)!==n)return n+" gibt es schon";
-      (MODEL.apps=MODEL.apps||[]).push({_id:"ap"+(NID++),name:n,namespace:c.namespace,client:c.name,quellen:[],usings:[]});
+      (MODEL.apps=MODEL.apps||[]).push({_id:"ap"+(NID++),name:n,namespace:c.namespace,client:c.name,usings:[]});
       KOM.pfad[KOM.pfad.length-1]="akteure:p:"+n;KOM.aktId=null;KOM.port=null;gTitel("📱 "+n);render();});}
-  function aktAppZeige(de,ap){const S=((AKT().apps)||{})["ap:"+ap._id]||{nachrichten:[],quellen:[]},C=MODEL.clients.find(c=>c.name===ap.client);
-    const r=komRahmen("Die App setzt "+ap.client+" um. Je Nachricht des Clients: die App selbst (Standard) oder Quellen — eine Nachricht mit Quelle steht nicht im Vertrag der App. Wo die App läuft und welche Werte ihre Quellen haben, sagt die Umgebung.");
+  function aktAppZeige(de,ap){const S=((AKT().apps)||{})["ap:"+ap._id]||{nachrichten:[]},C=MODEL.clients.find(c=>c.name===ap.client);
+    const r=komRahmen("Die App setzt "+ap.client+" um: alles, was seine Akteure hineingeben und hören, über die App selbst. Wo sie läuft, sagt die Umgebung. Was ohne Software hineinkommt, ist die Instanz einer Funktion ohne Eingang.");
     const plan={was:"App "+ap.name,folgen:[],tu:()=>{MODEL.apps.splice(MODEL.apps.indexOf(ap),1);AUF=null;KOM.aktId=null;}};
     const kopf=h("div",{class:"app-kopf"},h("b",{title:(ap.namespace||"")+(ap.doku?"\n"+ap.doku:"")},"📱 "+ap.name),
       h("button",{class:"kat-chip",title:"Den Client zeigen",onclick:()=>{if(C)aktWaehle("c",C.name);}},"setzt 🔌 "+ap.client+" um"+(C?"":" · ⚠ kein Client")),
       loeschKnopf(plan,"app:"+ap.name));
     const liste=h("div",{class:"app-liste"});
     if(!(S.nachrichten||[]).length)liste.append(h("div",{class:"kom-wo"},C?"Die Akteure von "+ap.client+" dürfen keinen Command — die App sendet nichts.":"Kein Client "+ap.client+"."));
-    (S.nachrichten||[]).forEach(nr=>{const qs=(ap.quellen||[]).filter(q=>(nr.quellen||[]).includes(q.name));
-      const zeile=h("div",{class:"app-z"},h("span",{class:"app-n"},"▣ "+nr.typ),
-        qs.length?h("span",{class:"app-wer q"},"aus "+qs.length+(qs.length===1?" Quelle":" Quellen")):h("span",{class:"app-wer"},"App (Standard)"),
-        h("button",{class:"kat-chip plus",title:(nr.angebot||[]).length?"Eine Quelle, die diese Nachricht erzeugt (Quellart + Übersetzung der Akteur-Seite)"
-            :"Keine Übersetzung der Akteur-Seite macht "+nr.typ+" — „＋ Verwirklichung“ am Akteur legt eine an",
-          onclick:ev=>{ev.stopPropagation();aktQuelleNeu(ap,nr,ev);}},"＋ Quelle"));
-      liste.append(zeile);
-      qs.forEach(q=>{const S2=(S.quellen||[]).find(x=>x.name===q.name)||{uebersetzungen:[]};
-        liste.append(h("div",{class:"app-q"},h("span",{},"⚡ "+q.quellart+" "),h("b",{},q.name),
-          ...(S2.uebersetzungen||[]).map(u=>h("button",{class:"kat-chip",title:"Übersetzung der Akteur-Seite: "+(u.meldung||"?")+" ↦ "+(u.nachricht||"?")+" — Klick: Feldzuordnung",
-            onclick:()=>{if(u.karte){const fk={karte:u.karte};ueOeffne(fk);}}},"↦ "+u.name)),
-          h("button",{class:"kat-chip-x",title:"Die Quelle aus der App nehmen — die Nachricht setzt danach wieder die App um",
-            onclick:()=>{ap.quellen=(ap.quellen||[]).filter(x=>x!==q);gTitel("📱 "+ap.name+" ohne Quelle "+q.name);render();}},"✕")));});});
+    (S.nachrichten||[]).forEach(nr=>liste.append(h("div",{class:"app-z"},h("span",{class:"app-n"},"▣ "+nr.typ),h("span",{class:"app-wer"},"App"))));
     r.append(h("div",{class:"kom-leib kat"},aktLinksEl(ap),h("div",{class:"kat-mitte"},h("div",{class:"app-innen"},kopf,liste))));de.append(r);}
-  function aktQuelleNeu(ap,nr,ev){const A=nr.angebot||[];
-    if(!A.length){menueFix(ev.clientX,ev.clientY,"＋ Quelle für "+nr.typ,[{hinweis:"Keine Übersetzung der Akteur-Seite macht "+nr.typ+" aus einer Meldung — im Akteur „＋ Verwirklichung“ legt eine an."}]);return;}
-    const benennen=a=>frageFix(ev.clientX,ev.clientY,"⚡ "+a.quellart+" ↦ "+nr.typ,"","Name der Quelle (Schlüssel ihrer Werte in der App-Instanz)",n=>{
-      if(!/^[A-Z][A-Za-z0-9]*$/.test(n))return "Ein Name wie ein Parameter: Buchstaben und Ziffern, groß beginnend";
-      if((ap.quellen||[]).some(q=>q.name===n))return n+" gibt es schon";
-      const QA=(MODEL.quellarten||[]).find(q=>q.name===a.quellart);
-      ap.quellen=[...(ap.quellen||[]),{name:n,quellart:a.quellart,uebersetzungen:[a.uebersetzung]}];
-      if(QA&&QA.namespace&&QA.namespace!==ap.namespace&&!(ap.usings||[]).includes(QA.namespace))ap.usings=[...(ap.usings||[]),QA.namespace];
-      gTitel("📱 "+ap.name+": Quelle "+n);render();});
-    menueFix(ev.clientX,ev.clientY,"＋ Quelle für "+nr.typ+" — welche Quellart?",A.map(a=>({t:"⚡ "+a.quellart+" · "+a.meldung+" ↦ "+nr.typ+" ("+a.uebersetzung+")",fn:()=>benennen(a)})));}
 
   // ══ ÜBERSETZUNG (docs/04 §4.4): eine Karte in der Spalte Übersetzungen, eine Klasse der Anwendung (ITranslate<TSource, TTarget>); ihre
   //   Feldzuordnung öffnet ein Modal (Pfad = ihre Karten-Id „ue:uebersetzung:Name“), links die Felder von TEin, rechts die Parameter von TAus.
@@ -2642,7 +2661,7 @@
     const gewaehlt=KOM.wahl&&KOM.wahl.art==="knoten"&&KOM.wahl.name===k.name,P=KOM.port;
     const d=komFlach(id),bezug=P&&d?d.knoten.find(x=>x.name===P.knoten):null,O=komOrt(id,k),B=komOrt(id,bezug);
     const passt=!bezug?null:P.art==="von"?komPasst(d,k,bezug,P.typ):komNimmt(d,bezug,k,P.typ);
-    const el=h("div",{class:"gnode2 fk kom-k n-"+(k.art==="graph"?"graph":k.art==="uebersetzung"?"uebersetzung":k.art==="quellart"?"funktion":"bausteinfunktion")+(gewaehlt?" sel":"")+(passt?" kand":"")+(P&&!passt&&k.name!==P.knoten?" leise":""),
+    const el=h("div",{class:"gnode2 fk kom-k n-"+(k.art==="graph"?"graph":k.art==="uebersetzung"?"uebersetzung":k.art==="ohneEingang"?"funktion":"bausteinfunktion")+(gewaehlt?" sel":"")+(passt?" kand":"")+(P&&!passt&&k.name!==P.knoten?" leise":""),
       title:passt?(P.art==="von"?"Klick: "+P.knoten+" bekommt von "+k.name+" ("+passt+")":"Klick: "+k.name+" bekommt "+P.typ+" von "+P.knoten)
         :"Klick: Kanten hervorheben · Doppelklick: "+(k.art==="graph"?"eine Ebene tiefer":k.karte?"von innen":"—")+" · Rechtsklick: Menü",
       onclick:()=>{if(passt){KOM.port=null;if(P.art==="von")komVerbinde(O.id,O.name,B.name);else komVerbinde(O.id,B.name,O.name);return;}
@@ -2651,7 +2670,7 @@
       oncontextmenu:e=>{e.preventDefault();komKnotenMenue(O.id,{...k,name:O.name},e);}});
     el.dataset.knoten=k.name;
     el.append(h("div",{class:"ghead"},h("span",{class:"gtitle hatname",title:k.typ},h("span",{class:"gk"},(KOM_SYM[k.art]||"")+" "+k.name+" "),h("span",{class:"gn"},k.typ)),
-      k.kopf?h("span",{class:"kom-mark",title:"[Kopf] — nimmt von außen"},"Kopf"):null,k.art==="quellart"?h("span",{class:"kom-mark",title:"Eine Quellart ist kein Knoten — sie ist eine Quelle einer App"},"⚠ Quellart"):null,
+      k.kopf?h("span",{class:"kom-mark",title:"[Kopf] — nimmt von außen"},"Kopf"):null,k.art==="ohneEingang"?h("span",{class:"kom-mark",title:"Eine Funktion ohne Eingang ist kein Knoten — ihre Instanz läuft auf einem Rechner"},"⚠ ohne Eingang"):null,
       h("span",{class:"gx",title:"Löschen: aus dem Graphen bzw. samt Funktion",onclick:e=>{e.stopPropagation();komKnotenLoeschen(O.id,{...k,name:O.name},e);}},"✕")));
     const chips=(k.konstruktor||[]).filter(c=>c.art!=="logger");
     const funktion=k.art==="funktion"&&k.karte;
@@ -2929,7 +2948,6 @@
       case "gegenueber":return [AKT_SYM[n.g.art]||"",n.name];case "reaktion":return ["Reaktion",n.name];
       case "zustand":return ["Zustand",n.name];case "logger":return ["Logger",n.name];case "param":return ["Konstruktor",n.name];
       case "bausteinfunktion":return [istGerufen(r)?"⚙ Technik":"ƒ Funktion",n.name];
-      case "verwirklichung":return ["⚡ "+n.name,""];
       default:return [NODELABEL[n.kind]||n.kind,n.name];}}
   function blockZeige(de,id){const n0=NODEBY.get(id);if(!n0){KOM=null;return;}
     if(id.startsWith("sto:")){stoZeige(de,id,n0.ref);return;}
@@ -3705,7 +3723,7 @@
   // Klick auf eine Kante: lösen, was der Code als Liste trägt (darf, hört, Auf einer Projektion); den Typ öffnen.
   function flKanteMenue(k,ev){if(k.art==="verkoerpert"){aktOeffne(k.von);return;}
     if(k.art==="app"){komKarte(appId(k.app));return;}
-    if(k.art==="eingang"){komKarte(appId(String(k.eingang).split("/")[0]));return;}const V=FLKARTE.get(k.von),N=FLKARTE.get(k.nach);if(!V||!N)return;const items=[];
+    if(k.art==="eingang"){FL_FI_EDIT=k.eingang;render();return;}const V=FLKARTE.get(k.von),N=FLKARTE.get(k.nach);if(!V||!N)return;const items=[];
     // Was ein Akteur darf und hört, ändert man im Modal „Akteure und Clients“ (je Absicht eine Geste).
     [V,N].filter(x=>x.art==="akteur").forEach(x=>items.push({t:"👤 "+x.name+" öffnen (darf · hört)",fn:()=>aktOeffne(x.karte)}));
     if(N.art==="projektion"&&k.art==="schreiben"){const p=projektionVonKarte(N);
@@ -3715,10 +3733,10 @@
     menueFix(ev.clientX,ev.clientY,k.typ+" · "+k.art+" · "+V.name+" → "+N.name,items);}
 
   // Die Katalog-Sicht des Servers (board.sicht.kataloge, GraphExtractor.Kern/Sicht/Sicht.Kataloge.cs): je Katalog seine Nachrichten mit wer gibt
-  //   und wer nimmt, seine Quellarten und was sie melden, seine Funktionen (Konstruktor, Graphen, passende Ein- und Ausgänge) und Graphen; dazu die Arten von
+  //   und wer nimmt, seine Funktionen ohne Eingang und was sie melden, seine Funktionen (Konstruktor, Graphen, passende Ein- und Ausgänge) und Graphen; dazu die Arten von
   //   Nachrichten, die ein Katalog hält (Projektstruktur × Grammatik). Der Editor rechnet nichts davon nach (W3).
   const KATS=()=>SICHT().kataloge||{arten:[],je:{}};
-  const katSicht=kat=>(KATS().je||{})[kat]||{nachrichten:[],quellarten:[],meldungen:[],funktionen:[],graphen:[]};
+  const katSicht=kat=>(KATS().je||{})[kat]||{nachrichten:[],ohneEingang:[],meldungen:[],funktionen:[],graphen:[]};
   const katListe=()=>Object.keys(KATS().je||{}).sort();
   const katFnSicht=(kat,name)=>katSicht(kat).funktionen.find(x=>x.name===name)||null;
   const katNachricht=(kat,nm)=>katSicht(kat).nachrichten.find(x=>x.typ===nm)||(katSicht(kat).meldungen||[]).find(x=>x.typ===nm)||null;
@@ -3728,7 +3746,7 @@
   // ══ KATALOG-MODAL (docs/10 §10.9): ein Modal je Katalog, der Katalog eine geschlossene Einheit. Oben die Wahl des Katalogs (Dropdown, darin
   //   „＋ neuer Katalog“), links seine Funktionen und Graphen, in der Mitte die gewählte Funktion — was sie braucht (Konstruktor), je Auf eine Zeile
   //   Eingang ─▶ Ausgänge, darunter wie viele herauskommen, was sie liest und ihr Rumpf —, rechts alle Nachrichten des Katalogs (Commands, Hinweise)
-  //   (eine Meldung einer Quellart ist kein Eingang einer Funktion). Verbunden wird über die Liste rechts: „＋ Eingang“ bzw. „＋ Ausgang“ hebt dort hervor, was passt, ein Klick
+  //   (eine Meldung ist kein Eingang einer Funktion). Verbunden wird über die Liste rechts: „＋ Eingang“ bzw. „＋ Ausgang“ hebt dort hervor, was passt, ein Klick
   //   verbindet; „＋ Command“/„＋ Hinweis“ legt eine Nachricht frei an (während einer Wahl gleich verbunden). Ein Katalog ist flach: alles liegt
   //   direkt in <Name>.Katalog. Ein gewählter Graph steht an derselben Stelle wie die Funktion — seine Leinwand in der Mitte, links „＋“ setzt ein.
   //   Pfad „kat:<Katalog>“, die Funktion in KOM.katFn, der Graph in KOM.katGr; eine laufende Wahl (＋) in KOM.port wie in jeder Innenansicht.
@@ -3740,9 +3758,9 @@
   function katGraphWaehlen(grId){const g=komModell(grId),kat=g&&funKatalog(g);if(!kat)return false;const id="kat:"+kat;
     if(!KOM)KOM={pfad:[id],reiter:"katalog",wahl:null};
     else if(KOM.pfad.length&&KOM.pfad[KOM.pfad.length-1].startsWith("kat:"))KOM.pfad[KOM.pfad.length-1]=id;else KOM.pfad.push(id);
-    KOM.katGr=grId;KOM.katQa=null;KOM.katWahl=null;KOM.port=null;KOM.wahl=null;return true;}
+    KOM.katGr=grId;KOM.katOe=null;KOM.katWahl=null;KOM.port=null;KOM.wahl=null;return true;}
   // Eine Funktion in der Mitte zeigen (statt eines Graphen).
-  function katWaehleFn(name){KOM.katFn=name;KOM.katGr=null;KOM.katQa=null;KOM.katWahl=null;KOM.port=null;KOM.wahl=null;}
+  function katWaehleFn(name){KOM.katFn=name;KOM.katGr=null;KOM.katOe=null;KOM.katWahl=null;KOM.port=null;KOM.wahl=null;}
   window.deKataloge=()=>katOeffne(null,null);
   // ══ KATALOG VON INNEN (docs/10 §10.9): dieselbe Innenansicht wie Aggregat und Store — Spalten Eingänge · Auf · Ausgänge · Liest · Technik ·
   //   Umsetzung, je Funktion ein Band (im Kopf: was ihr Konstruktor nimmt, in welchen Graphen sie steht, ＋ Eingang, ✕). Eine Nachricht, die zwischen
@@ -3750,9 +3768,13 @@
   //   die passenden Eingänge, je Auf die passenden Ausgänge); ＋ am Port hebt es hervor, gestrichelt steht, was nicht im Bild ist oder neu entsteht.
   //   Ids: ka:<fn>:<i> (Auf), ke:<fn>:<Typ> (Eingang), ko:<fn>:<Typ> (Ausgang), kt:<fn>:<Typ> (Fähigkeit bzw. Technik),
   //   ku:<fn>:<Technik>:<i> (Methode einer Umsetzung), kf:<Typ> (frei), kn:<fn> (noch ohne Eingang).
-  const katFnVon=id=>MODEL.bausteinFunktionen.find(f=>f._id===id)||null;
+  const katFnVon=id=>MODEL.bausteinFunktionen.find(f=>f._id===id)||(MODEL.ohneEingang||[]).find(q=>q._id===id)||null;
+  // Eine Funktion ohne Eingang (docs/04 §4.7): steht im Katalog wie jede Funktion — ein Band, ihr Auf(CancellationToken), je Meldung ein Ausgang —, nur
+  //   ohne Eingänge; sie ist nie Knoten eines Graphen, sie läuft als Instanz auf einem Rechner.
+  const istOe=f=>!!f&&String(f._id||"").startsWith("ohneEingang:");
+  const katOeSicht=(kat,name)=>(katSicht(kat).ohneEingang||[]).find(x=>x.name===name)||null;
   const katNimmtTechnik=(kat,T)=>katFunktionen(kat).some(f=>!istGerufen(f)&&katTechnikVon(kat,f).includes(T));
-  const katTechnikVon=(kat,f)=>((katFnSicht(kat,f.name)||{}).konstruktor||[]).filter(c=>c.art==="technik").map(c=>c.typ);
+  const katTechnikVon=(kat,f)=>(((istOe(f)?katOeSicht(kat,f.name):katFnSicht(kat,f.name))||{}).konstruktor||[]).filter(c=>c.art==="technik").map(c=>c.typ);
   // Was die Sicht über eine Technik weiß (Methoden, Umsetzungen mit Stand und Konstruktor); eine eben angelegte steht noch nicht darin — dann aus dem Modell.
   function katTechnik(T){const t=(SICHT().technik||{})[T];if(t)return t;const g=gerufenByName(T);if(!g)return {methoden:[],umsetzungen:[]};
     return {methoden:(g.methoden||[]).map(m=>({name:m.name,sig:(m.rueckgabe||"void")+" "+m.name+"("+(m.parameter||[]).map(p=>p.typ+" "+p.name).join(", ")+")"})),
@@ -3763,6 +3785,20 @@
     const nachricht=(x,s,b,nm,f,seite)=>{if(glieder.has(x))return;const r=recByName(nm);setze(x,s,b);
       knoten.set(x,{id:x,kind:r?r.kind:"command",name:nm,ref:r||{name:nm},rec:true,fw:!r,f,seite});};
     const fns=katFunktionen(kat).filter(f=>f===nur),genommen=new Set();
+    // Die Abhängigkeiten (Technik im Konstruktor): je eine ein Stapel über dem Band — unten die Schnittstelle (geht in jedes Auf), darüber ihre
+    //   Umsetzungen, darüber, was eine Umsetzung selbst nimmt (ab Ebene 3 zu, bis man es an der Umsetzung aufklappt).
+    const baueFuer=(f,b)=>{const baue=(T,pfad,ebene,weg,braucher)=>{const sx="ks:"+f._id+":"+pfad,g=gerufenByName(T),t=katTechnik(T);genommen.add(T);setze(sx,-1,b);
+        knoten.set(sx,{id:sx,kind:"schnittstelle",name:T,ref:g||{name:T},g,t,f,ebene,braucher});baum.set(sx,{kinder:[],ebene});
+        (t.umsetzungen||[]).forEach((u,ui)=>{const ux=sx+"/"+u.name;setze(ux,-1,b);
+          knoten.set(ux,{id:ux,kind:"tumsetzung",name:u.name,ref:u,g,ui,t,f,ebene:ebene+1});baum.set(ux,{kinder:[],ebene:ebene+1});baum.get(sx).kinder.push(ux);kanten.push([ux,sx]);
+          (u.braucht||[]).filter(c=>c.art==="technik"&&!weg.includes(c.typ)&&KOM.auf&&KOM.auf.has(ux+">"+c.typ)).forEach(c=>{
+            const cx=baue(c.typ,pfad+"/"+u.name+"/"+c.typ,ebene+2,[...weg,c.typ],{g,ui});baum.get(ux).kinder.push(cx);kanten.push([cx,ux]);});});
+        return sx;};return baue;};
+    // Eine Funktion ohne Eingang: ein Band ohne Eingänge — ihr Auf(CancellationToken), je Meldung ein Ausgang, darüber ihre Technik.
+    if(istOe(nur)){const q=nur,b="f:"+q._id,ax="ka:"+q._id+":0";baender.push(b);setze(ax,1,b);
+      knoten.set(ax,{id:ax,kind:"selbst",name:q.annahme?"nimmt an":"Auf(CancellationToken)",ref:q,f:q,ei:0});
+      (q.meldet||[]).forEach(o=>{const ox="ko:"+q._id+":"+o;nachricht(ox,2,b,o,q,"aus");kanten.push([ax,ox]);});
+      const baue=baueFuer(q,b);katTechnikVon(kat,q).forEach(T=>{const sx=baue(T,T,1,[T],null);wurzeln.push(sx);kanten.push([sx,ax]);});}
     fns.filter(f=>!istGerufen(f)).forEach(f=>{const b="f:"+f._id,aufs=[];baender.push(b);
       (f.eingaenge||[]).forEach((e,ei)=>{const ax="ka:"+f._id+":"+ei,ex="ke:"+f._id+":"+e.eingang;aufs.push(ax);
         setze(ax,1,b);knoten.set(ax,{id:ax,kind:"auf",name:"Auf("+e.eingang+")",ref:e,f,ei});
@@ -3771,20 +3807,13 @@
         (e.faehigkeiten||[]).forEach(p=>{const tx="kt:"+f._id+":"+p.typ;if(!glieder.has(tx)){setze(tx,3,b);knoten.set(tx,{id:tx,kind:"faehigkeit",name:p.typ,ref:p,f});}
           kanten.push([ax,tx]);});});
       if(!aufs.length){const nx="kn:"+f._id;aufs.push(nx);setze(nx,1,b);knoten.set(nx,{id:nx,kind:"leer",name:f.name,ref:f,f});}
-      // Die Abhängigkeiten (Technik im Konstruktor): je eine ein Stapel über dem Band — unten die Schnittstelle (geht in jedes Auf), darüber ihre
-      //   Umsetzungen, darüber, was eine Umsetzung selbst nimmt (ab Ebene 3 zu, bis man es an der Umsetzung aufklappt).
-      const baue=(T,pfad,ebene,weg,braucher)=>{const sx="ks:"+f._id+":"+pfad,g=gerufenByName(T),t=katTechnik(T);genommen.add(T);setze(sx,-1,b);
-        knoten.set(sx,{id:sx,kind:"schnittstelle",name:T,ref:g||{name:T},g,t,f,ebene,braucher});baum.set(sx,{kinder:[],ebene});
-        (t.umsetzungen||[]).forEach((u,ui)=>{const ux=sx+"/"+u.name;setze(ux,-1,b);
-          knoten.set(ux,{id:ux,kind:"tumsetzung",name:u.name,ref:u,g,ui,t,f,ebene:ebene+1});baum.set(ux,{kinder:[],ebene:ebene+1});baum.get(sx).kinder.push(ux);kanten.push([ux,sx]);
-          (u.braucht||[]).filter(c=>c.art==="technik"&&!weg.includes(c.typ)&&KOM.auf&&KOM.auf.has(ux+">"+c.typ)).forEach(c=>{
-            const cx=baue(c.typ,pfad+"/"+u.name+"/"+c.typ,ebene+2,[...weg,c.typ],{g,ui});baum.get(ux).kinder.push(cx);kanten.push([cx,ux]);});});
-        return sx;};
+      const baue=baueFuer(f,b);
       katTechnikVon(kat,f).forEach(T=>{const sx=baue(T,T,1,[T],null);wurzeln.push(sx);aufs.forEach(a=>kanten.push([sx,a]));});});
     return {glieder,kanten,band,knoten,unverbunden,baender,stapel:{wurzeln,baum}};}
   // Was an einem ＋ passt (vom Server): ein neuer Eingang der Funktion bzw. ein Ausgang des Auf. Ohne Eintrag (die Funktion ist noch nicht
   //   geschrieben) alle Nachrichten des Katalogs, die diese Rolle haben können.
   function katPassend(kat,p){const f=katFnVon(p.fid);if(!f)return [];const x=katFnSicht(kat,f.name),S=katSicht(kat);
+    if(istOe(f))return p.art==="ausgang"?(S.meldungen||[]).map(m=>m.typ).filter(n=>!(f.meldet||[]).includes(n)):[];
     const eingangsArt=new Set((KATS().arten||[]).filter(a=>a.eingang).map(a=>a.art));
     if(p.art==="eingang")return x?(x.eingang||[]):S.nachrichten.filter(n=>eingangsArt.has(n.art)).map(n=>n.typ);
     if(p.art==="ausgang"){const e=(f.eingaenge||[])[p.ei];if(!e)return [];const hat=new Set(e.ausgaben||[]);
@@ -3819,7 +3848,7 @@
       ansicht:{fuehrt:()=>"eingang",sortierung:()=>AGG_SORTIERUNG[ANSICHT.katSortierung]?ANSICHT.katSortierung:"neu",B:"ausgang",
         setze:(f,s)=>{ANSICHT.katSortierung=s;ansichtSpeichern();}}});}
   // Kopf eines Bandes: die Funktion, was ihr Konstruktor nimmt (✕ nimmt es heraus, ＋ braucht), wo sie steht, ＋ Eingang, ✕ löscht sie.
-  function katBandKopf(kat,f){if(!f)return "";const t="ƒ "+f.name,x=katFnSicht(kat,f.name)||{konstruktor:[],verwendet:[]},ART={technik:"Technik",konfig:"Konfig",zustand:"Zustand",logger:"Logger"};
+  function katBandKopf(kat,f){if(!f)return "";if(istOe(f))return katOeBandKopf(kat,f);const t="ƒ "+f.name,x=katFnSicht(kat,f.name)||{konstruktor:[],verwendet:[]},ART={technik:"Technik",konfig:"Konfig",zustand:"Zustand",logger:"Logger"};
     const aktiv=KOM.port&&KOM.port.art==="eingang"&&KOM.port.fid===f._id;
     const plan={was:"Funktion "+f.name,folgen:[],grund:x.verwendet.length?"steht in "+x.verwendet.map(id=>"⬡ "+((komDaten(id)||{}).name||id)).join(", ")+" — dort zuerst entfernen":null,
       tu:()=>{const n=NODEBY.get("fb:"+f._id);if(n)delNode(n);else MODEL.bausteinFunktionen.splice(MODEL.bausteinFunktionen.indexOf(f),1);}};
@@ -3833,6 +3862,20 @@
       h("span",{class:"kat-band-wo"},x.verwendet.length?"in ":"in keinem Graphen",...x.verwendet.map(id=>h("button",{class:"kat-link",title:"Den Graphen zeigen",
         onclick:ev=>{ev.stopPropagation();if(katGraphWaehlen(id))komZeige();}},"⬡ "+((komDaten(id)||{}).name||id)))),
       loeschKnopf(plan,"band:"+f._id));}
+  // Kopf des Bandes einer Funktion ohne Eingang: was ihr Konstruktor nimmt (✕, ＋ braucht), für wen sie hineingibt und wo ihre Instanzen laufen
+  //   (statt „in welchen Graphen“ — sie ist nie ein Knoten), ✕ löscht sie.
+  function katOeBandKopf(kat,q){const t="ƒ "+q.name,x=katOeSicht(kat,q.name)||{konstruktor:[],fuer:[]},ART={technik:"Technik",konfig:"Konfig",logger:"Logger"};
+    const inst=Object.entries(flRe().funktionen||{}).filter(([,F])=>F.funktion===q.name);
+    const plan={was:"Funktion ohne Eingang "+q.name,folgen:[],grund:inst.length?"läuft als Instanz "+inst.map(([n])=>n).join(", ")+" in „"+(flUmgebung()||"?")+"“ — dort zuerst entfernen":null,
+      tu:()=>{const n=NODEBY.get("oe:"+q._id);if(n)delNode(n);else MODEL.ohneEingang.splice(MODEL.ohneEingang.indexOf(q),1);}};
+    return h("span",{class:"kat-band"},h("b",{title:q.namespace+(q.doku?"\n"+q.doku:"")},t),h("span",{class:"kat-chip oe",title:"Kein Eingang — sie rechnet von selbst und läuft als Instanz auf einem Rechner"},"ohne Eingang"),
+      ...(x.konstruktor||[]).filter(c=>c.art!=="technik").map(c=>h("span",{class:"kat-chip",title:"Im Konstruktor: "+c.typ+" "+(c.name||"")},(ART[c.art]?ART[c.art]+" · ":"")+c.typ,
+        h("button",{class:"kat-chip-x",title:"Aus dem Konstruktor nehmen (der Typ bleibt)",onclick:ev=>{ev.stopPropagation();
+          q.konstruktor=ctorVon(q,null).filter(p=>String(p.typ||"").trim().replace(/\?$/,"")!==c.typ);gTitel(t+" nimmt "+c.typ+" nicht mehr");render();}},"✕"))),
+      q.annahme?null:h("button",{class:"kat-chip plus",title:"Konfig oder Logger in den Konstruktor (Technik: ＋ Abhängigkeit über dem Band)",onclick:ev=>{ev.stopPropagation();menueFix(ev.clientX,ev.clientY,q.name+" braucht …",funRahmenItems(q));}},"＋ braucht"),
+      h("span",{class:"kat-band-wo"},(x.fuer||[]).length?"für "+x.fuer.map(a=>"👤 "+a).join(", ")+" · ":"",
+        inst.length?"läuft als "+inst.map(([n,F])=>"ƒ "+n+" · 🖥 "+F.rechner).join(", "):"noch keine Instanz — ＋ Instanz an einem Rechner der Fläche"),
+      loeschKnopf(plan,"band:"+q._id));}
   // Wer eine Nachricht im Katalog gibt bzw. nimmt — an ihrem Eingangs- bzw. Ausgangsende.
   function katMarke(kat,n){if(!n||!n.rec||!n.f)return null;const w=katNachricht(kat,n.name)||{gibt:[],nimmt:[]},andere=l=>l.filter(x=>x!==n.f.name);
     const t=n.seite==="ein"?(andere(w.gibt).length?"← "+andere(w.gibt).map(x=>"ƒ "+x).join(", "):n.fw?"vom Framework":"von außen")
@@ -3847,6 +3890,10 @@
         loese:()=>{e.faehigkeiten=(e.faehigkeiten||[]).filter(q=>q!==p);gTitel(t+": Auf("+e.eingang+") liest "+p.typ+" nicht mehr");render();}}));
       aus.push({key:"+liest",label:"liest",plus:{art:"liest",fid:f._id,ei:n.ei,rec:x+"#liest"}});}
     else if(n.kind==="leer")ein.push({key:"+ein",label:"Eingang",plus:{art:"eingang",fid:f._id,rec:"band:"+f._id}});
+    // Das Auf einer Funktion ohne Eingang: je Meldung ein Ausgang (✕ nimmt ihn heraus), ＋ Ausgang; eine Annahme meldet ihr Typargument (fest).
+    else if(n.kind==="selbst"){const q=n.ref;
+      (q.meldet||[]).forEach(o=>aus.push({key:o,label:o,sorte:s(o),loese:q.annahme?null:()=>{q.meldet=ohneX(q.meldet,o);gTitel(t+" meldet "+o+" nicht mehr");render();}}));
+      if(!q.annahme)aus.push({key:"+aus",label:"Ausgang",plus:{art:"ausgang",fid:f._id,ei:0,rec:x}});}
     else if(n.kind==="faehigkeit")ein.push({key:n.name,label:n.name,sorte:n.kind});
     // Schnittstelle: ihre Methoden (✕ nimmt eine heraus — die Umsetzungen behalten ihren Code, der Build meldet ihn), ＋ Methode, ＋ Umsetzung.
     else if(n.kind==="schnittstelle"){const g=n.g;
@@ -3864,13 +3911,15 @@
     if(nb.kind==="faehigkeit")return ["t:"+nb.name,nb.name];if(na.kind==="schnittstelle"||na.kind==="tumsetzung")return "v";return null;}
   // Anschließen: ein Eingang wird ein neues Auf (danach gleich dessen Ausgang wählen), ein Ausgang geht an das Auf.
   function katAnschliessen(kat,p,nm){const f=katFnVon(p.fid);if(!f)return;const t="ƒ "+f.name;
+    if(istOe(f)){if(p.art==="ausgang"&&!(f.meldet||[]).includes(nm)){f.meldet=[...(f.meldet||[]),nm];KOM.port=null;gTitel(t+" meldet "+nm);render();}return;}
     if(p.art==="eingang"){(f.eingaenge=f.eingaenge||[]).push({eingang:nm,ausgaben:[]});const ei=f.eingaenge.length-1;
       KOM.port={art:"ausgang",fid:f._id,ei,rec:"ka:"+f._id+":"+ei,karte:"ka:"+f._id+":"+ei};gTitel(t+": Auf("+nm+")");render();return;}
     const e=(f.eingaenge||[])[p.ei];if(!e)return;e.ausgaben=[...(e.ausgaben||[]),nm];KOM.port=null;gTitel(t+": Auf("+e.eingang+") gibt "+nm+" aus");render();}
   // Gestrichelt: was passt, aber nicht im Bild ist (übernehmen), und je Art eine neue Nachricht (Name abfragen) — im Band der Funktion.
   function katGeister(kat,I,p){if(!p||(p.art!=="eingang"&&p.art!=="ausgang"))return [];const f=katFnVon(p.fid);if(!f)return [];
     const spalte=p.art==="eingang"?0:2,b="f:"+f._id,da=new Set([...I.knoten.values()].filter(n=>n.rec).map(n=>n.name)),g=[];
-    (KATS().arten||[]).filter(a=>p.art==="ausgang"||a.eingang).forEach(a=>g.push({spalte,band:b,t:"＋ neuer "+a.name,u:"Name abfragen — steht danach "+(p.art==="eingang"?"als Eingang":"als Ausgang")+" da",
+    // Eine Funktion ohne Eingang gibt nur Meldungen aus, eine Funktion mit Eingang nie (eine Meldung macht erst eine Übersetzung zum Command).
+    (KATS().arten||[]).filter(a=>istOe(f)?a.sorte==="meldung":p.art==="ausgang"?a.sorte!=="meldung":a.eingang).forEach(a=>g.push({spalte,band:b,t:(a.sorte==="meldung"?"＋ neue ":"＋ neuer ")+a.name,u:"Name abfragen — steht danach "+(p.art==="eingang"?"als Eingang":"als Ausgang")+" da",
       fn:e=>frageFix(e.clientX,e.clientY,"＋ "+a.name+" in "+kat.replace(/\.Katalog$/,""),"","Felder danach mit ✎",n=>{const fe=nameFehler(n);if(fe)return fe;
         katRecordNeu(kat,n,a.art,f.name);katAnschliessen(kat,p,n);})}));
     katPassend(kat,p).filter(nm=>!da.has(nm)).slice(0,12).forEach(nm=>g.push({spalte,band:b,t:(FL_SORTE[komSorte(nm)]||"")+nm,u:"passt — Klick verbindet",
@@ -3880,6 +3929,7 @@
     if(n.kind==="auf"){const e=n.ref,z=(e.ausgaben||[]).length;
       box.append([!z?"noch kein Ausgang":e.strom?"keiner bis viele":z>1?"einer davon":"genau eins",e.asynchron?"asynchron":"",e.herkunft?"Herkunft":""].filter(Boolean).join(" · "));}
     else if(n.kind==="leer")box.append("noch kein Eingang — ＋ am Port");
+    else if(n.kind==="selbst")box.append(n.ref.annahme?"rechnet nicht — der Rechnerdienst nimmt Aufrufe an":!(n.ref.meldet||[]).length?"noch kein Ausgang — ＋ am Port":"von selbst · keiner bis viele");
     else if(n.kind==="schnittstelle")box.append("Technik · im Konstruktor von "+(n.braucher?(n.braucher.g.umsetzungen[n.braucher.ui]||{}).name:n.f.name)
       +((n.t.methoden||[]).length?"":" · noch ohne Methode"));
     else if(n.kind==="tumsetzung"){const rest=(n.ref.braucht||[]).filter(c=>c.art!=="technik").map(c=>({konfig:"Konfig",logger:"Logger",zustand:"Zustand"}[c.art]||c.art)+" "+c.typ);
@@ -3900,6 +3950,11 @@
         schalter("asynchron",e.asynchron,"Task bzw. IAsyncEnumerable — nötig, wenn der Rumpf await nutzt",v=>{e.asynchron=v;gTitel(ta+(v?" asynchron":" synchron"));}),
         schalter("Herkunft",e.herkunft,"Parameter Herkunft h: Stream, Zeit, Akteur, NeueId — für neue Ids",v=>{e.herkunft=v;gTitel(ta+(v?" mit":" ohne")+" Herkunft");})));
       box.append(katRumpfEl(f,n.ei));}
+    // Das Auf einer Funktion ohne Eingang: ihr Rumpf — über dasselbe Werkzeug (✎ Code, 🤖 Auftrag); eine Annahme hat keinen.
+    else if(n.kind==="selbst"){const q=n.ref,r=h("div",{class:"kat-rumpf rumpfport"}),teil=(rumpfTeile({kind:"ohneEingang",ref:q})||[])[0];
+      if(q.annahme)r.append(h("div",{class:"kom-wo"},"nimmt an: der Rechnerdienst nimmt Aufrufe auf dem Port der Instanz an (POST /eingang/webhook/<Pfad>) — kein Auf."));
+      else if(!teil||!teil.ort)r.append(h("div",{class:"kom-wo"},"Wird geschrieben — danach steht hier der Rumpf: ✎ Code oder 🤖 Auftrag."));else rumpfWerkzeug(r,teil,q._id,0,true);
+      box.append(r);}
     else if(n.kind==="tumsetzung"&&n.g){const teile=rumpfTeile({kind:"bausteinfunktion",ref:n.g})||[],ctor=ctorVon(n.g,n.ui)||[];
       (n.ref.methoden||[]).forEach(m=>{const i=teile.findIndex(t=>t.impl===n.ui&&t.methode===m.name);
         box.append(i<0?h("div",{class:"kom-wo"},m.name+": wird geschrieben — danach steht hier der Rumpf"):katRumpfEl(n.g,i));});
@@ -3939,6 +3994,8 @@
     if(n.rec&&!n.fw){const r=n.ref;return loeschPlanRecord(r.name,(r.kind==="rejection"?"Hinweis ":"Command ")+r.name,()=>false,()=>recordWeg(r.name));}
     return null;}
   function katKoepfe(kat,f){const aufs=f&&!istGerufen(f)?(f.eingaenge||[]):[],wahl=p=>innenPortWahl(p,p.rec);
+    if(istOe(f))return [["Eingänge",null,"keiner — rechnet von selbst"],["Auf",null,f.annahme?"nimmt an":"von selbst"],
+      ["Ausgänge",f.annahme?null:()=>wahl({art:"ausgang",fid:f._id,ei:0,rec:"ka:"+f._id+":0"}),f.annahme?"":"＋","ausgang"],["Liest",null,"—"]];
     const aus=ev=>{if(aufs.length===1){wahl({art:"ausgang",fid:f._id,ei:0,rec:"ka:"+f._id+":0"});return;}
       menueFix(ev.clientX,ev.clientY,"Ausgang für …",aufs.map((e,ei)=>({t:"Auf("+e.eingang+")",fn:()=>wahl({art:"ausgang",fid:f._id,ei,rec:"ka:"+f._id+":"+ei})})));};
     return [
@@ -3967,13 +4024,17 @@
     const zeile=(b,p)=>p?h("div",{class:"kom-bz"},b,p):b;
     const imGraph=new Set(G?G.d.knoten.map(k=>k.karte).filter(Boolean):[]);
     links.append(h("div",{class:"kom-sec"},"Funktionen"));
-    if(!fns.length)links.append(h("div",{class:"kom-wo"},"Noch keine."));
-    fns.forEach(x=>{const ein=(x.eingaenge||[]).map(e=>e.eingang),aus=[...new Set((x.eingaenge||[]).flatMap(e=>e.ausgaben||[]))];
+    const oes=katOhneEingang(kat),alle=[...fns.map(x=>({x,oe:false})),...oes.map(x=>({x,oe:true}))].sort((a,b)=>a.x.name.localeCompare(b.x.name));
+    if(!alle.length)links.append(h("div",{class:"kom-wo"},"Noch keine."));
+    alle.forEach(({x,oe})=>{if(oe){links.append(h("button",{class:"kom-b oe"+(x===f?" on":""),title:"ohne Eingang · meldet "+((x.meldet||[]).join(" | ")||"noch nichts")+" — läuft als Instanz auf einem Rechner, nie im Graphen",
+        onclick:()=>{katWaehleOe(x.name);komZeige();}},"ƒ "+x.name,h("span",{class:"kom-b-oe"}," ohne Eingang")));return;}
+      const ein=(x.eingaenge||[]).map(e=>e.eingang),aus=[...new Set((x.eingaenge||[]).flatMap(e=>e.ausgaben||[]))];
       const b=h("button",{class:"kom-b"+(x===f?" on":"")+(imGraph.has("fb:"+x._id)?" hier":""),title:(ein.join(", ")||"noch kein Eingang")+" → "+(aus.join(" | ")||"noch kein Ausgang"),
         onclick:()=>{katWaehleFn(x.name);komZeige();}},"ƒ "+x.name);
       links.append(zeile(b,plus(x.name,"Als Knoten in "+(G?G.d.name:"")+" einsetzen")));});
-    links.append(h("div",{class:"kom-akte"},h("button",{class:"kom-akt",title:"Eine neue Funktion in "+kat+" — nur der Name, danach ihren Eingang rechts wählen",
-      onclick:e=>katalogFunktion(kat,e,fb=>{katWaehleFn(fb.name);KOM.port={art:"eingang",fid:fb._id,rec:"band:"+fb._id,karte:"kn:"+fb._id};komZeige();})},"＋ Funktion")));
+    links.append(h("div",{class:"kom-akte"},h("button",{class:"kom-akt",title:"Eine neue Funktion in "+kat+" — mit Eingang (ein Knoten in Graphen) oder ohne (sie läuft als Instanz auf einem Rechner)",
+      onclick:e=>katalogFunktion(kat,e,fb=>{katWaehleFn(fb.name);KOM.port={art:"eingang",fid:fb._id,rec:"band:"+fb._id,karte:"kn:"+fb._id};komZeige();},
+        q=>{katWaehleOe(q.name);KOM.port={art:"ausgang",fid:q._id,ei:0,rec:"ka:"+q._id+":0",karte:"ka:"+q._id+":0"};komZeige();})},"＋ Funktion")));
     const grs=katSicht(kat).graphen.map(id=>({karte:id,name:(komDaten(id)||{}).name||id}));
     links.append(h("div",{class:"kom-sec"},"Graphen"));
     if(!grs.length)links.append(h("div",{class:"kom-wo"},"Noch keine."));
@@ -3983,24 +4044,11 @@
       links.append(zeile(b,schachtelbar?plus(x.name,"Als Schachtel in "+G.d.name+" einsetzen"):null));});
     links.append(h("div",{class:"kom-akte"},h("button",{class:"kom-akt",title:"Ein neuer Graph in "+kat+": Name und erste Funktion — er steht danach in der Mitte",
       onclick:e=>katGraphNeu(kat,e)},"＋ Graph")));
-    // Eigene Quellarten des Katalogs (IQuellart): keine Knoten — sie sind Quellen von Apps; hier ihr Lausche.
-    const qas=katQuellarten(kat);
-    if(qas.length){links.append(h("div",{class:"kom-sec"},"Quellarten"));
-      qas.forEach(q=>links.append(h("button",{class:"kom-b"+(KOM.katQa===q.name?" on":""),title:"meldet "+((q.meldet||[]).join(", ")||"—")+" — eine Quelle einer App",
-        onclick:()=>{KOM.katQa=q.name;KOM.katFn=null;KOM.katGr=null;KOM.katWahl=null;KOM.port=null;KOM.wahl=null;komZeige();}},"⚡ "+q.name)));}
     return links;}
-  // Die eigenen Quellarten eines Katalogs (vom Server: sicht.kataloge.je[k].quellarten), als Board-Einträge.
-  const katQuellarten=kat=>(katSicht(kat).quellarten||[]).map(x=>(MODEL.quellarten||[]).find(q=>q.name===x.name&&!q.framework)).filter(Boolean);
-  // Eine Quellart in der Mitte: was sie meldet, wer sie verwirklicht (Akteur über eine Übersetzung der Akteur-Seite), ihr Konstruktor und ihr Lausche.
-  function katQuellartEl(kat,q){const x=(katSicht(kat).quellarten||[]).find(y=>y.name===q.name)||{},box=h("div",{class:"kat-graph"});
-    box.append(h("div",{class:"kat-fn-kopf kat-gr-kopf"},h("span",{class:"kat-fn-n"},"⚡ "+q.name),
-      h("span",{class:"kat-fn-u"},"meldet "+((q.meldet||[]).join(", ")||"—")+" · "+((x.verwirklicht||[]).length?"verwirklicht "+x.verwirklicht.map(a=>"👤 "+a).join(", "):"noch kein Akteur (eine Übersetzung der Akteur-Seite fehlt)"))));
-    if((q.konstruktor||[]).length)box.append(h("div",{class:"kat-fuss"},"Konstruktor:",...q.konstruktor.map(c=>h("span",{class:"kat-chip"},String(c.typ)))));
-    const teil=(rumpfTeile({kind:"quellart",ref:q})||[])[0],r=h("div",{class:"kat-rumpf rumpfport"});
-    // Eine Annahme (IAnnahme) lauscht nicht — ihre Meldungen nimmt der Host an; sie hat keinen Rumpf.
-    if(q.annahme)r.append(h("div",{class:"kom-wo"},"nimmt an: jeder Host nimmt Aufrufe an (POST /eingang/webhook/<Pfad>) — kein Lausche."));
-    else if(!teil||!teil.ort)r.append(h("div",{class:"kom-wo"},"Lausche steht noch nicht im Code."));else rumpfWerkzeug(r,teil,q._id,0,true);
-    box.append(r);return box;}
+  // Die eigenen Funktionen ohne Eingang eines Katalogs (vom Server: sicht.kataloge.je[k].ohneEingang) samt den eben angelegten, als Board-Einträge.
+  const katOhneEingang=kat=>{const namen=new Set((katSicht(kat).ohneEingang||[]).map(x=>x.name));
+    return (MODEL.ohneEingang||[]).filter(q=>!q.framework&&(namen.has(q.name)||(!q.datei&&q.namespace===kat)));};
+  function katWaehleOe(name){KOM.katOe=name;KOM.katFn=null;KOM.katGr=null;KOM.katWahl=null;KOM.port=null;KOM.wahl=null;}
   // Eine Funktion bzw. einen Graphen als Knoten in den gezeigten Graphen setzen (eine generische fragt ihr Typargument).
   function katEinsetzenInGraph(grId,name,e){const g=komModell(grId);if(!g)return;
     const x=(komBaukasten().funktionen||[]).find(y=>y.name===name)||{};
@@ -4025,9 +4073,11 @@
   function katZeige(de,kat){KOM.edit=KOM.edit||new Set();KOM.zu=KOM.zu||new Set();const alle=katListe();
     if(kat&&!alle.includes(kat))kat=alle[0]||"";
     const gr=KOM.katGr&&komModell(KOM.katGr),d=gr&&funKatalog(gr)===kat?komFlach(KOM.katGr):null,G=d?{id:KOM.katGr,d}:null;if(!G)KOM.katGr=null;KOM.katWahl=null;
-    const qa=!G&&KOM.katQa?katQuellarten(kat).find(q=>q.name===KOM.katQa)||null:null;if(!qa)KOM.katQa=null;
-    const fns=kat?katFunktionen(kat):[],f=G||qa?null:fns.find(x=>x.name===KOM.katFn)||fns.find(x=>!istGerufen(x))||fns[0]||null;
+    const qa=!G&&KOM.katOe?katOhneEingang(kat).find(q=>q.name===KOM.katOe)||null:null;if(!qa)KOM.katOe=null;
+    if(qa){katInnenZeige(de,kat,qa);return;}
+    const oes=kat?katOhneEingang(kat):[],fns=kat?katFunktionen(kat):[],f=G?null:fns.find(x=>x.name===KOM.katFn)||fns.find(x=>!istGerufen(x))||fns[0]||null;
     if(f){KOM.katFn=f.name;katInnenZeige(de,kat,f);return;}
+    if(!G&&oes.length){KOM.katOe=oes[0].name;katInnenZeige(de,kat,oes[0]);return;}
     const m=h("div",{class:"kom"});["pointerdown","wheel","dblclick","click","contextmenu"].forEach(ev=>m.addEventListener(ev,e=>e.stopPropagation()));
     m.append(h("div",{class:"kom-kopf"},KOM.pfad.length>1?komKrumen():null,katWahlEl(kat),
       h("div",{class:"kom-u"},!kat?"Noch kein Katalog — im Dropdown „＋ neuer Katalog“"
@@ -4036,7 +4086,6 @@
       h("div",{class:"kom-reiter"},komZoomLeiste(),h("button",{class:"kom-x",title:"Schließen (Esc)",onclick:komSchliesse},"✕"))));
     const mitte=h("div",{class:"kat-mitte"+(G?" graph":"")});
     if(G)mitte.append(katGraphEl(G));
-    else if(qa)mitte.append(katQuellartEl(kat,qa));
     else mitte.append(h("div",{class:"kat-leer"},kat?"Dieser Katalog hat noch keine Funktion.":"Dieser Arbeitsbereich hat noch keinen Katalog."));
     m.append(h("div",{class:"kom-leib kat"},kat?katLinksEl(kat,null,G):h("div",{class:"kom-bk"}),mitte));
     de.append(m);
@@ -4142,7 +4191,7 @@
         ...(technik.length?[{trenn:1},{kopf:"vorhandene Technik"},...technik.slice(0,20)]:[]),
         {trenn:1},{t:(logger?"✓ ":"   ")+"Logger (ILogger<"+nm+">)",fn:()=>{if(logger)ctor.splice(0,ctor.length,...ctor.filter(p=>!/^ILogger</.test(String(p.typ))));
           else ctor.push({typ:"ILogger<"+nm+">",name:"logger"});gTitel(t+(logger?" ohne":" mit")+" Logger");render();}},
-        {hinweis:"Zustand (IZustand<T>): im Formular — die Zustandsklasse legt das Modal noch nicht an."}];}
+        ...(istOe(f)?[]:[{hinweis:"Zustand (IZustand<T>): im Formular — die Zustandsklasse legt das Modal noch nicht an."}])];}
   // Eine Nachricht (noch nicht geschrieben) umbenennen: alle Verweise der Funktionen ziehen mit (eine geschriebene geht über den Renamer).
   function funRecUmbenennen(r,neu){const alt=r.name;recUmbenennenLokal(r,neu);
     MODEL.bausteinFunktionen.forEach(g=>{(g.eingaenge||[]).forEach(e=>{if(e.eingang===alt)e.eingang=neu;e.ausgaben=(e.ausgaben||[]).map(v=>v===alt?neu:v);});});render();}
@@ -4176,8 +4225,8 @@
   const komFelderVon=(t,ohne,ns)=>((recByName(komBasis(t))||{}).felder||[]).filter(f=>!(ohne&&ohne(f))).map(f=>({_id:"f"+(NID++),name:f.name,
     typ:String(f.typ).replace(/\b([A-ZÄÖÜ]\w*)\b/g,(x,n)=>{const A=MODEL.aggregate.find(a=>a.name===n);
       return A&&ns&&ns.split(".").includes(n)&&!String(f.typ).includes(A.namespace+"."+n)?A.namespace+"."+n:x;})}));
-  // „＋ Eingang“ am linken Rand: ein CLIENT — eine Nachricht der Anwendung, die ein Akteur hineingibt (IDarf; eine Quelle eines Clients gibt sie über
-  //   eine Übersetzung der Akteur-Seite). Vorhanden ist, was im Bereich des Graphen liegt, keine Funktion ausgibt und noch kein Graph am Kopf nimmt.
+  // „＋ Eingang“ am linken Rand: ein CLIENT — eine Nachricht der Anwendung, die ein Akteur hineingibt (IDarf; die Instanz einer Funktion ohne Eingang
+  //   gibt sie über eine Übersetzung ihrer Meldung). Vorhanden ist, was im Bereich des Graphen liegt, keine Funktion ausgibt und noch kein Graph am Kopf nimmt.
   function komEingangPlus(id,g,d,ev){const items=[];
     const genommen=new Set((MODEL.graphen||[]).flatMap(x=>(x.koepfe||[]).map(komBasis))),gegeben=new Set(MODEL.bausteinFunktionen.flatMap(f=>(f.eingaenge||[]).flatMap(e=>e.ausgaben||[])).map(komBasis));
     const frei=MODEL.records.filter(r=>r.kind==="command"&&!r.aggregat&&r.namespace===g.namespace&&!genommen.has(r.name)&&!gegeben.has(r.name));
@@ -4220,13 +4269,16 @@
   // Die neue Übersetzung (eine Klasse ITranslate<TSource, TTarget>, docs/04 §4.4): je Parameter des Ziels die Quelle mit gleichem Namen und Typ, dazu
   //   die Id des Ziels aus genau einem passenden Feld (eine Id dieses Aggregats, sonst ein Guid). Name {Quelle}_{Ziel}_{Zähler}.
   function komUebersetzungAn(typ,cmd,opt){const r=recNamens(cmd);if(!r)return;opt=opt||{};
-    const idFeld=aggIdFeld(),quelle=opt.felder||(recByName(komBasis(typ))||{}).felder||[],felder=[];
+    const eigen=recByName(komBasis(typ)),quelle=opt.felder||(eigen||{}).felder||meldungsFelder(typ)||[],idFeld=aggIdFeld(),felder=[];
     (r.felder||[]).forEach(z=>{if(z.name===idFeld)return;const q=quelle.find(f=>f.name===z.name&&komBasis(f.typ)===komBasis(z.typ));if(q)felder.push({ziel:z.name,quelle:q.name});});
-    if(!quelle.some(f=>f.name===idFeld)){const ids=quelle.filter(f=>f.typ==="Id<"+r.aggregat+">"),guids=quelle.filter(f=>/^(System\.)?Guid$/.test(f.typ));
-      const w=ids.length===1?ids[0]:!ids.length&&guids.length===1?guids[0]:null;if(w)felder.unshift({ziel:idFeld,quelle:w.name});}
-    else felder.unshift({ziel:idFeld,quelle:idFeld});
+    // Nur ein Command an ein Aggregat nennt sein Ziel (AggregateId); der Kopf eines Graphen nicht.
+    if(r.aggregat){if(!quelle.some(f=>f.name===idFeld)){const ids=quelle.filter(f=>f.typ==="Id<"+r.aggregat+">"),guids=quelle.filter(f=>/^(System\.)?Guid$/.test(f.typ));
+        const w=ids.length===1?ids[0]:!ids.length&&guids.length===1?guids[0]:null;if(w)felder.unshift({ziel:idFeld,quelle:w.name});}
+      else felder.unshift({ziel:idFeld,quelle:idFeld});}
     const stamm=komBasis(typ)+"_"+cmd+"_";let n=1;while(nameFehler(stamm+n)||(MODEL.uebersetzungen||[]).some(u=>u.name===stamm+n))n++;
-    ueNeu(opt.ns||r.namespace,komBasis(typ),cmd,felder,stamm+n,opt.felder);}
+    ueNeu(opt.ns||r.namespace,komBasis(typ),cmd,felder,stamm+n,opt.felder||(!eigen?meldungsFelder(typ)||undefined:undefined));}
+  // Die Felder einer Meldung des Frameworks (kein Record der Anwendung): der Server liest sie an der Funktion ohne Eingang, die sie meldet.
+  const meldungsFelder=t=>{for(const q of MODEL.ohneEingang||[])for(const m of q.meldungen||[])if(m.name===komBasis(t))return m.felder;return null;};
   // Eine neue Übersetzung als Record der Domäne (Name eindeutig unter allen Typen).
   function ueNeu(ns,ein,aus,felder,stamm,quellen){const n=uniq(stamm||(ein+"_"+aus+"_1"));
     // Felder von Quelle und Ziel, wie das Modell sie kennt — daraus schreibt der Server den Konstruktor und Translate(), bis er sie selbst gelesen hat.
@@ -4385,7 +4437,7 @@
   //   geänderte/neue Karten ganz, entfernte als Schlüssel — und schickt ihn als Geste. Der Server schreibt den Patch (Schreiber, Löschen am
   //   Ort), liest warm neu und schickt das Board zurück: das ist der neue Stand. Umbenennen ist eine eigene Geste (Roslyn-Renamer), ↶ nimmt
   //   den letzten Patch zurück. Solange ein Eingabefeld den Fokus hat, wartet die Geste (sonst ein Patch je Tastendruck).
-  const GSAMMLUNGEN=["records","enums","aggregate","decider","applier","graphen","uebersetzungen","bausteinFunktionen","akteure","clients","apps","readModels","stores","projektionen","reader"];
+  const GSAMMLUNGEN=["records","enums","aggregate","decider","applier","graphen","uebersetzungen","bausteinFunktionen","ohneEingang","akteure","clients","apps","readModels","stores","projektionen","reader"];
   // Natürliche Schlüssel — dieselbe Regel wie der Server (GraphExtractor.KartenSchluessel).
   const GKEY=c=>c==="decider"?(d=>(d.aggregat||"")+"|"+(d.command||"")):c==="applier"?(a=>(a.aggregat||"")+"|"+(a.event||""))
     :["readModels","stores","projektionen","reader"].includes(c)?(x=>x.name||""):(x=>(x.namespace||"")+"|"+(x.name||""));
@@ -4463,11 +4515,19 @@
   // (Die Id einer neuen Funktion ist die, die der Server ihr gibt — „funktion:<Name>“ —, so bleibt ein offenes Modal nach dem Schreiben offen.)
   // Eine neue Funktion im Katalog: nur der Name — sie entsteht als Klasse ohne Auf (unfertig, baut nicht: W1) flach im Katalog; Eingang und
   //   Ausgänge bekommt sie im Katalog-Modal.
-  function katalogFunktion(katalog,ev,danach){
-    frageFix(ev.clientX,ev.clientY,"ƒ Neue Funktion in "+katalog.replace(/\.Katalog$/,""),"","Eine Klasse : IFunktion — danach ihren Eingang rechts wählen",n=>{
-      const f=nameFehler(n);if(f&&!/gibt es schon/.test(f))return f;if(MODEL.bausteinFunktionen.some(x=>x.name===n))return n+" gibt es schon";
-      const fb={_id:"funktion:"+n,name:n,namespace:katalog,klasse:true,eingaenge:[],konstruktor:[],umsetzungen:[]};
-      MODEL.bausteinFunktionen.push(fb);gTitel("ƒ "+n+" in "+katalog);render();if(danach)danach(fb);});}
+  // ＋ Funktion: erst mit oder ohne Eingang (ohne: sie rechnet von selbst und läuft als Instanz auf einem Rechner, docs/04 §4.7), dann der Name.
+  function katalogFunktion(katalog,ev,danach,danachOhne){const kurz=katalog.replace(/\.Katalog$/,""),x=ev.clientX,y=ev.clientY;
+    const vergeben=n=>MODEL.bausteinFunktionen.some(f=>f.name===n)||(MODEL.ohneEingang||[]).some(q=>q.name===n);
+    const name=(ohne,fertig)=>frageFix(x,y,"ƒ Neue Funktion"+(ohne?" ohne Eingang":"")+" in "+kurz,"",
+      ohne?"Eine Klasse : IFunktion mit Auf(CancellationToken) — danach ihre Meldung rechts wählen":"Eine Klasse : IFunktion — danach ihren Eingang rechts wählen",n=>{
+        const f=nameFehler(n);if(f&&!/gibt es schon/.test(f))return f;if(vergeben(n))return n+" gibt es schon";fertig(n);});
+    const mit=()=>name(false,n=>{const fb={_id:"funktion:"+n,name:n,namespace:katalog,klasse:true,eingaenge:[],konstruktor:[],umsetzungen:[]};
+      MODEL.bausteinFunktionen.push(fb);gTitel("ƒ "+n+" in "+katalog);render();if(danach)danach(fb);});
+    const ohne=()=>name(true,n=>{const q={_id:"ohneEingang:"+n,name:n,namespace:katalog,meldet:[],konstruktor:[]};
+      (MODEL.ohneEingang=MODEL.ohneEingang||[]).push(q);gTitel("ƒ "+n+" (ohne Eingang) in "+katalog);render();if(danachOhne)danachOhne(q);});
+    if(!danachOhne){mit();return;}
+    menueFix(x,y,"ƒ Neue Funktion in "+kurz,[{t:"ƒ mit Eingang — ein Knoten in Graphen, rechnet je ankommender Nachricht",fn:mit},
+      {t:"ƒ ohne Eingang — rechnet von selbst (Dateien, Takt, Gerät) und läuft als Instanz auf einem Rechner",fn:ohne}]);}
   // Umbenennen: das Symbol am Ort der Karte samt aller Verweise (auch in Lambdas) — Roslyn-Renamer auf dem Server.
   async function gUmbenennen(o,neu,alt){await gesteFlush();G_LAEUFT=true;
     try{const r=await fetch("/api/werkbank/umbenennen",{method:"POST",headers:{"content-type":"application/json"},
@@ -4624,7 +4684,7 @@
     if(!name||!/^[A-Za-z0-9_-]+$/.test(name))return;
     if(await instanzGeste(instanzPfad(name),"POST",{Graph:graph},"⬡ Instanz "+name+" angelegt"))waehle("host:inst:"+name);}
   function instanzNeuPanel(body){
-    body.append(h("div",{class:"gi-hint"},"Welcher Graph soll in „"+(WB.umgName||"?")+"“ laufen? Je Umgebung läuft ein Graph genau einmal; Quellen gehören zu Apps (Spalte Rechner der Fläche)."));
+    body.append(h("div",{class:"gi-hint"},"Welcher Graph soll in „"+(WB.umgName||"?")+"“ laufen? Je Umgebung läuft ein Graph genau einmal; Funktionen ohne Eingang laufen als Instanz auf einem Rechner (＋ Instanz an seiner Karte der Fläche)."));
     const box=h("div",{style:"display:flex;flex-wrap:wrap;gap:4px"}),laeuft=new Set(Object.values(WB.instanzen||{}).map(v=>(v||{}).Graph));
     (MODEL.graphen||[]).filter(g=>g.datei).forEach(g=>{const b=h("button",{class:"akt-dom",title:laeuft.has(g.name)?"läuft schon in „"+(WB.umgName||"?")+"“":"",onclick:()=>instanzAnlegen(g.name)},"⬡ "+g.name);
       b.disabled=laeuft.has(g.name);box.append(b);});
@@ -4638,14 +4698,13 @@
       oninput:e=>{const v=e.target.value;instSetze(w,f,v===""?null:/^(int|long)$/.test(typ)&&/^-?\d+$/.test(v)?Number(v):/\[\]$/.test(typ)?v.split(",").map(x=>x.trim()).filter(Boolean):v);}});}
   const instSauber=o=>{if(Array.isArray(o))return o;if(o&&typeof o==="object"){const a={};for(const [k,v] of Object.entries(o)){const b=instSauber(v);
     if(b==null||(typeof b==="object"&&!Array.isArray(b)&&!Object.keys(b).length))continue;a[k]=b;}return a;}return o;};
-  // ── App-Instanzen (docs/10 E18): apps/<instanz>.json — App (fest), Rechner (aus dem Pool), Port, Token, wie die Werkbank sie startet, die
-  //    Verzeichnisse, aus denen sie Dateien zeigt, und je Quelle der App die Wahl der Technik und die Felder der Konfig-Records ihrer Quellart. Das
-  //    Schema einer Quelle rechnet der Server (/api/werkbank/quelleschema), die Befunde stehen an der Karte des Rechners; Speichern und ✕ sind Gesten (↶). ──
+  // ── App-Instanzen (docs/10 E18): apps/<instanz>.json — App (fest), Rechner (aus dem Pool), Port, Token, wie die Werkbank sie startet und die
+  //    Verzeichnisse, aus denen sie Dateien zeigt. Die Befunde stehen an der Karte des Rechners; Speichern und ✕ sind Gesten (↶). ──
   function appPanel(body,name){const roh=(WB.apps||{})[name];
     if(!roh){body.append(h("div",{class:"gi-hint"},"Eine App-Instanz "+name+" gibt es in „"+(WB.umgName||"?")+"“ nicht (mehr)."));return;}
-    const wert=JSON.parse(JSON.stringify(roh)),R=flRe(),A=(R.apps||{})[name]||{quellen:[],befunde:[]},ap=(MODEL.apps||[]).find(a=>a.name===wert.App);
+    const wert=JSON.parse(JSON.stringify(roh)),R=flRe(),A=(R.apps||{})[name]||{befunde:[]},ap=(MODEL.apps||[]).find(a=>a.name===wert.App);
     body.append(h("div",{class:"gi-hint"},"umgebungen/"+(WB.umgName||"?")+"/apps/"+name+".json — leer = Standard; ${branch} und ${env:NAME} werden beim Start ersetzt. Wirksam nach ⟳ bzw. Neustart der App."));
-    const bef=[...(A.befunde||[]),...(A.quellen||[]).flatMap(q=>(q.befunde||[]).map(b=>q.name+": "+b))];
+    const bef=A.befunde||[];
     if(bef.length)body.append(h("div",{class:"gi-diag"},...bef.map(t=>h("div",{class:"find warning"},"⚠ "+t))));
     const box=h("div",{});body.append(box);
     const zeile=(t,el,tt)=>h("div",{class:"frow",title:tt||""},h("span",{class:"slotlbl",style:"min-width:110px"},t),el);
@@ -4670,22 +4729,10 @@
     wert.Start=wert.Start||{};
     [["Projekt","ein .NET-Projekt, relativ zur Solution"],["Skript","ein Python-Skript, relativ zur Solution"],["Python","Interpreter (leer = der der Umgebung)"]].forEach(([f,ph])=>
       box.append(zeile(f,h("input",{style:"flex:1;min-width:0",value:wert.Start[f]??"",placeholder:ph,oninput:e=>{const v=e.target.value.trim();if(v)wert.Start[f]=v;else delete wert.Start[f];}}))));
-    // Je Quelle der App (aus dem Code): ihr Formular aus der Quellart.
-    const quellen=(ap&&ap.quellen)||[];
-    if(!quellen.length)box.append(h("div",{class:"gi-hint"},wert.App+" hat keine Quellen — alles, was ihr Client sendet, gibt die App selbst hinein."));
-    const qboxen=quellen.map(q=>{const qb=h("div",{},h("div",{class:"gsec",title:q.quellart},"⚡ "+q.name+" · "+q.quellart),h("div",{class:"gi-hint"},"lädt …"));box.append(qb);return [q,qb];});
     const knoepfe=h("div",{class:"frow"},h("button",{class:"act go",onclick:()=>instanzGeste(appPfad(name),"POST",instSauber(wert),"📦 App-Instanz "+name)},"💾 Speichern"),
       h("button",{class:"act",onclick:async()=>{if(!confirm("App-Instanz "+name+" aus „"+(WB.umgName||"?")+"“ entfernen?"))return;
         if(await instanzGeste(appPfad(name),"DELETE",undefined,"📦 App-Instanz "+name+" entfernt"))komSchliesse();}},"✕ Entfernen"));
-    box.append(knoepfe);
-    qboxen.forEach(([q,qb])=>(async()=>{let sch;try{sch=await wbJson("/api/werkbank/quelleschema?art="+encodeURIComponent(q.quellart||""));}catch(e){sch={fehler:e.message};}
-      qb.lastChild.remove();if(sch.fehler){qb.append(h("div",{class:"gi-hint",style:"color:#cf6f68"},sch.fehler));return;}
-      wert.Quellen=wert.Quellen||{};const w=wert.Quellen[q.name]=wert.Quellen[q.name]||{};
-      (sch.technik||[]).forEach(t=>{w.Technik=w.Technik||{};const s=h("select",{onchange:e=>instSetze(w.Technik,t.schnittstelle,e.target.value||null)},h("option",{value:""},"— wählen"));
-        t.umsetzungen.forEach(u=>{const o=h("option",{value:u},u);if(w.Technik[t.schnittstelle]===u)o.selected=true;s.append(o);});qb.append(zeile("⚙ "+t.schnittstelle,s));});
-      (sch.konfigs||[]).forEach(c=>(c.felder||[]).forEach(f=>qb.append(zeile(f.feld,instFeld(w,f.feld,f.typ.replace(/\?$/,""),{standard:f.standard,werte:f.werte}),c.record+" · "+f.typ
-        +(sch.annahme&&f.feld==="Pfad"?" — Pflicht, je Umgebung eindeutig: POST "+(sch.route||"")+"/<Pfad>":"")
-        +(sch.annahme&&f.feld==="Schluessel"?" — ein Geheimnis: als ${env:NAME} eintragen; der Absender schickt es im Kopf „schluessel“":"")))));})());}
+    box.append(knoepfe);}
   function instanzPanel(body,name){const wert=JSON.parse(JSON.stringify((WB.instanzen||{})[name]||{}));
     body.append(h("div",{class:"gi-hint"},"umgebungen/"+(WB.umgName||"?")+"/graphen/"+name+".json — leer = Standard; ${branch} und ${env:NAME} werden beim Start ersetzt. Wirksam nach ⟳."));
     const box=h("div",{},h("div",{class:"gi-hint"},"lädt …"));body.append(box);
@@ -4778,6 +4825,7 @@
     try{WB.umg=await wbJson("/api/werkbank/umgebung/"+encodeURIComponent(n));WB.umgName=n;WB.dirty=false;}catch(e){WB.umg=null;}
     try{WB.instanzen=await wbJson("/api/werkbank/instanzen/"+encodeURIComponent(n));}catch(e){WB.instanzen={};}
     try{WB.apps=await wbJson("/api/werkbank/apps/"+encodeURIComponent(n));}catch(e){WB.apps={};}
+    try{WB.funktionen=await wbJson("/api/werkbank/funktionen/"+encodeURIComponent(n));}catch(e){WB.funktionen={};}
     await wbLadeTechnikWahl();}
   async function wbLadeTechnikWahl(){try{WB.technikWahl=await wbJson("/api/werkbank/technikwahl");}catch(e){WB.technikWahl={};}}
   async function wbLadeUhr(){try{WB.uhr=await wbJson("/api/werkbank/uhr");}catch(e){WB.uhr=null;}}

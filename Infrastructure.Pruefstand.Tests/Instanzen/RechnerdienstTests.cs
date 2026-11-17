@@ -99,7 +99,7 @@ public class RechnerdienstTests
             ursache.Should().Be(Spur.Ursache(element, 0), "die Ursache ist das Element der Instanz (es steht nicht im Log)");
             anAggregat.Should().BeTrue();
         }
-        l.Abgegeben.Select(x => ((Buche)x.Command).Datei).Should().Equal(["a.tiff", "a.tiff", "b.tiff", "b.tiff"], "der Reihe nach, wie die Quelle meldet");
+        l.Abgegeben.Select(x => ((Buche)x.Command).Datei).Should().Equal(["a.tiff", "a.tiff", "b.tiff", "b.tiff"], "der Reihe nach, wie die Funktion meldet");
     }
 
     [Fact]

@@ -74,7 +74,7 @@ public sealed partial class Sicht
             case "reader":
                 return _projektionen.FirstOrDefault(x => L(r, "projektionen").FirstOrDefault() == S(x, "name")) is { } p ? BlockVon("projektion", p) : Geteilt;
             case "query":
-                if (RecordAgg(name) is { Length: > 0 } qa) return qa;   // eine Frage an ein Aggregat (§2.6)
+                if (RecordAgg(name) is { Length: > 0 } oe) return oe;   // eine Frage an ein Aggregat (§2.6)
                 return _reader.FirstOrDefault(x => Alle(x["handles"]).Any(h => S(h, "query") == name)) is { } rd ? BlockVon("reader", rd) : Geteilt;
             case "queryresponse":
                 if (RecordAgg(name) is { Length: > 0 } ra) return ra;
@@ -171,8 +171,8 @@ public sealed partial class Sicht
                 foreach (var a in _akteure.Where(a => L(a, "darf").Contains(name))) Add([S(a, "name")]);
                 foreach (var e in Alle(r["eingaenge"])) Add(MengeListe(S(e, "eingang")));
                 break;
-            // Eine Quellart: die Akteure, die sie über eine Übersetzung der Akteur-Seite verwirklichen kann.
-            case "quellart": foreach (var (a, _) in Verwirklicht(r)) Add([S(a, "name")]); break;
+            // Eine Funktion ohne Eingang: die Akteure, für die sie über eine Übersetzung hineingeben kann.
+            case "ohneEingang": foreach (var (a, _) in HineinFuer(r)) Add([S(a, "name")]); break;
             case "projektion": Add(ProjektionAkteure(r)); break;
             case "store": Add(StoreAkteure(r)); break;
             case "fn": { var l = FnLeser(S(r, "_id")); Add(l.Count > 0 ? l : StoreAkteure(n.Besitzer!.Ref)); break; }
