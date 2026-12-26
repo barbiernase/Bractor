@@ -620,6 +620,12 @@ und Wirker in den Command-Envelope, das Ziel-Aggregat schreibt mit `wirker = dec
 
 Das Format steht an einer Stelle (`Abstractions/Spur/WirkerId.cs`), den Weg eines Eintrags über die Karten rechnet `SpurWeg`.
 
+**Mitschrift eines Testlaufs** (`Infrastructure/Testlauf/Mitschrift.cs`, nur Sim mit `Umgebung:Mitschrift`): jede Nachricht (`<schema>.nachricht`) und jeder Aufruf
+eines Blocks samt Stand am Eingang und am Ausgang (`<schema>.schritt`), vollständig, anders als die Hinweise der Spur. Nummern und JSON entstehen beim Aufruf, geschrieben
+wird dahinter; `GET /einblick/aufzeichnung` wartet, bis alles steht, und gibt sie als JSON. Der Bractor-editor spielt sie ab wie ein Debugger, das Backend hält nie an.
+Heute schreiben Decide und Apply mit; ein Command, den ein noch nicht mitgeschriebener Block schickt, steht mit seinem Absender als „von draußen“ darin. Stände stehen
+nicht im generierten JSON-Kontext, für sie gilt derselbe Rückfall wie bei den Snapshots. Test: `Verhalten.Tests/MitschriftTests.cs`.
+
 ## 4.10 Offen
 
 Offene Punkte stehen nur in [13](13-reifegrad-schulden-bewertung.md): der Webhook ist über HTTP gegen einen echten Host noch ungeprüft (GF-2), Durchsatz einer Instanz
