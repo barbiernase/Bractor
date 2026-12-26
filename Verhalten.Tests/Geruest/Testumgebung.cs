@@ -41,7 +41,9 @@ public sealed class Testumgebung
 
     public Anwendung Anwendung { get; }
     public string Name { get; }
-    public string Datenbank => "cqrs_" + Name.Replace('-', '_');
+    public string Datenbank => (Mitschrift ? "" : "cqrs_") + Name.Replace('-', '_');
+    /// <summary>Ein Testlauf, der mitschreibt; seine Datenbank heißt wie er (<c>testlauf-…</c>).</summary>
+    public bool Mitschrift { get; private init; }
     public string Verzeichnis { get; }
     public string Quellpfad => Path.Combine(Verzeichnis, "quelle");
     public string Zwischenpfad => Path.Combine(Verzeichnis, "zwischen");
@@ -52,9 +54,9 @@ public sealed class Testumgebung
     public int? TaktSekunden { get; private init; }
 
     /// <summary>Eine frische Umgebung: die Datenbank des Namens wird gelöscht, das Verzeichnis neu angelegt.</summary>
-    public static async Task<Testumgebung> NeuAsync(Anwendung anwendung, string name, bool consul = false, int? taktSekunden = null)
+    public static async Task<Testumgebung> NeuAsync(Anwendung anwendung, string name, bool consul = false, int? taktSekunden = null, bool mitschrift = false)
     {
-        var u = new Testumgebung(anwendung, name) { ConsulCluster = consul ? $"cqrs-{name}-{Guid.NewGuid():N}"[..40] : null, TaktSekunden = taktSekunden };
+        var u = new Testumgebung(anwendung, name) { ConsulCluster = consul ? $"cqrs-{name}-{Guid.NewGuid():N}"[..40] : null, TaktSekunden = taktSekunden, Mitschrift = mitschrift };
         if (Directory.Exists(u.Verzeichnis)) Directory.Delete(u.Verzeichnis, recursive: true);
         Directory.CreateDirectory(u.Quellpfad);
         Directory.CreateDirectory(u.Zwischenpfad);
@@ -82,7 +84,7 @@ public sealed class Testumgebung
     {
         var json = new JsonObject
         {
-            ["Umgebung"] = new JsonObject { ["Name"] = Name, ["Art"] = "Sim" },
+            ["Umgebung"] = new JsonObject { ["Name"] = Name, ["Art"] = "Sim", ["Mitschrift"] = Mitschrift },
             ["EventStore"] = new JsonObject { ["Betrieb"] = "Vorhanden", ["Verbindung"] = Verbindung, ["Datenbank"] = Datenbank, ["Schema"] = Schema },
             ["Cluster"] = ConsulCluster is { } c
                 ? new JsonObject { ["Name"] = c, ["Consul"] = "localhost:8500" }

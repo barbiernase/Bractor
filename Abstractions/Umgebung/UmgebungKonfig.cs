@@ -29,6 +29,11 @@ public sealed class UmgebungKopf
     /// Leer = <c>CQRS_PYTHON</c> bzw. <c>python3</c> (<see cref="UmgebungKonfig.Python"/>).
     /// </summary>
     public string Python { get; set; } = "";
+    /// <summary>
+    /// Ein Testlauf: das Backend schreibt jede Nachricht und jeden Aufruf eines Blocks samt Stand in seine Datenbank (<c>nachricht</c>, <c>schritt</c>),
+    /// der Editor spielt sie ab. Nur in Sim.
+    /// </summary>
+    public bool Mitschrift { get; set; }
 }
 
 /// <summary>Der Event-Store (Postgres/Marten) — die Wahrheit.</summary>

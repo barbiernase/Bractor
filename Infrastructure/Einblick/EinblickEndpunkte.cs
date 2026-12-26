@@ -66,6 +66,11 @@ public static class EinblickEndpunkte
                 }),
             }, Json));
 
+        // Die Aufzeichnung eines Testlaufs (Infrastructure/Testlauf) — nur mit Umgebung:Mitschrift.
+        g.MapGet("/aufzeichnung", async (CancellationToken ct) => u.Umgebung.Mitschrift
+            ? Results.Content(await Infrastructure.Testlauf.MitschriftSchreiber.LiesAsync(u, ct), "application/json")
+            : Results.Json(new { ok = false, fehler = $"In {u.Umgebung.Name} wird nicht mitgeschrieben (Umgebung:Mitschrift)." }, Json, statusCode: 409));
+
         // SSE: „neu bis seq“ — geweckt vom Appender (SpurSignal), sonst alle 5 s geprüft; dazwischen ein Kommentar als Lebenszeichen.
         g.MapGet("/neu", async (HttpContext http, SpurLeser leser, CancellationToken ct) =>
         {
@@ -100,6 +105,11 @@ public static class EinblickEndpunkte
     {
         s.AddSingleton(new SpurLeser(u));
         if (u.Umgebung.Art == UmgebungsArt.Sim) s.AddHostedService(_ => new SpurHinweisSchreiber(u));
+        if (u.Umgebung.Mitschrift)
+        {
+            if (u.Umgebung.Art != UmgebungsArt.Sim) throw new Umgebung.BootFehler("Umgebung:Mitschrift gibt es nur in Sim.", "host:Umgebung");
+            s.AddHostedService(_ => new Infrastructure.Testlauf.MitschriftSchreiber(u));
+        }
         return s;
     }
 }

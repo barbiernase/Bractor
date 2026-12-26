@@ -1,3 +1,4 @@
+using Infrastructure.Testlauf;
 using Abstractions;
 using Infrastructure.Aggregate;
 using Infrastructure.Lebenszyklus;
@@ -414,6 +415,41 @@ public abstract class AggregateActorBase<TState> : RahmenActor
         //   den der Absender in den Envelope gelegt hat; der Absender selbst (Fluss-Knoten, Regel, Reaktion, Akteur) steht als „ueber" daneben.
         => Spur.Von(env.Ursache, WirkerId.FuerDecide(typeof(TState).Name, env.Payload.GetType().Name), env.Wirker);
 
+    // ─── Die zwei Blöcke des Aggregats: Decide und Apply. Im Testlauf mitgeschrieben (Infrastructure/Testlauf), sonst nur gerufen. ───
+
+    private static string DecideBlock(CommandEnvelope env) => WirkerId.FuerDecide(typeof(TState).Name, env.Payload.GetType().Name);
+
+    private List<IEvent> Entscheide(CommandEnvelope env)
+    {
+        if (Mitschrift.Aktuell is not { } m) return Entscheidungsausgabe.NurEvents(env.Payload, _handler!.HandleCommand(env.Payload));
+        var schritt = m.Beginne(DecideBlock(env), _id, [m.Command(env)], _state);
+        try
+        {
+            var alle = Entscheidungsausgabe.NurEvents(env.Payload, _handler!.HandleCommand(env.Payload));
+            long version = _state!.Version;
+            m.Beende(schritt, _id, _state, alle.Select(e => new Hinaus(e, e is ITransientEvent ? null : ++version)).ToList());
+            return alle;
+        }
+        catch (Exception e)
+        {
+            m.Beende(schritt, _id, _state, [], Ergebnis.Fehler, e.Message);
+            throw;
+        }
+    }
+
+    private void Wende(IEvent evt)
+    {
+        if (Mitschrift.Aktuell is not { } m) { _handler!.ApplyEvent(evt); return; }
+        var schritt = m.Beginne($"apply:{typeof(TState).Name}/{evt.GetType().Name}", _id, [m.Event(_id, _state!.Version + 1)], _state);
+        _handler!.ApplyEvent(evt);
+        m.Beende(schritt, _id, _state, []);
+    }
+
+    private void SchreibeDoppelt(CommandEnvelope env)
+    {
+        if (Mitschrift.Aktuell is { } m) m.Beende(m.Beginne(DecideBlock(env), _id, [m.Command(env)], _state), _id, _state, [], Ergebnis.Doppelt);
+    }
+
     // ─── Bündel (docs/03 §3.1) ───
 
     /// <summary>Was der Actor für einen Command eines Bündels entschieden hat — geantwortet wird erst nach dem Commit des Bündels.</summary>
@@ -558,9 +594,11 @@ public abstract class AggregateActorBase<TState> : RahmenActor
                     _state!.Version, expectedVersion))
         {
             case CommandVorpruefung.Ergebnis.IdempotenterErfolg:
+                SchreibeDoppelt(env);
                 e.Sofort = new CommandResult { Success = true, NewVersion = _state.Version };
                 return;
             case CommandVorpruefung.Ergebnis.IdempotenteAblehnung:
+                SchreibeDoppelt(env);
                 e.Sofort = new CommandResult
                 {
                     Success = false, Abgelehnt = true, ErrorMessage = "Vorgang bereits abgelehnt (Framework-Inbox)", NewVersion = _state.Version,
@@ -580,7 +618,7 @@ public abstract class AggregateActorBase<TState> : RahmenActor
         }
 
         List<IEvent> alle;
-        try { alle = Entscheidungsausgabe.NurEvents(env.Payload, _handler!.HandleCommand(env.Payload)); }
+        try { alle = Entscheide(env); }
         catch (Exception ex)
         {
             e.Fehler = ex.Message;
@@ -626,7 +664,7 @@ public abstract class AggregateActorBase<TState> : RahmenActor
             schreibe = persistent;
             foreach (var evt in persistent)
             {
-                if (evt is not IRahmenEvent) _handler.ApplyEvent(evt);
+                if (evt is not IRahmenEvent) Wende(evt);
                 _state.Version++;
             }
         }
@@ -756,10 +794,12 @@ public abstract class AggregateActorBase<TState> : RahmenActor
                         expectedVersion))
             {
                 case CommandVorpruefung.Ergebnis.IdempotenterErfolg:
+                    SchreibeDoppelt(cmdEnvelope);
                     Antworte(context, await MitAntwortAsync(cmdEnvelope, new CommandResult { Success = true, NewVersion = _state.Version }));
                     return;
 
                 case CommandVorpruefung.Ergebnis.IdempotenteAblehnung:
+                    SchreibeDoppelt(cmdEnvelope);
                     Antworte(context, new CommandResult
                     {
                         Success = false,
@@ -793,7 +833,7 @@ public abstract class AggregateActorBase<TState> : RahmenActor
             }
 
             // 1. Events erzeugen (Decider) — wirft keine Exceptions mehr für Domänen-Ablehnungen
-            var allEvents = Entscheidungsausgabe.NurEvents(cmdEnvelope.Payload, _handler!.HandleCommand(cmdEnvelope.Payload));
+            var allEvents = Entscheide(cmdEnvelope);
 
             // 2. Noop — keine Events (z.B. DeaktiviereLagerartikel bei bereits inaktivem Artikel): nur die Quittung, die Version bleibt. Die Inbox
             //    kennt die CommandId, eine Wiederholung bleibt ein Noop.
@@ -900,7 +940,7 @@ public abstract class AggregateActorBase<TState> : RahmenActor
                 //   NICHT angewandt (nur die Version mitgezählt) — exakt wie die Rehydration (AggregateRehydrator).
                 foreach (var evt in persistentEvents)
                 {
-                    if (evt is not IRahmenEvent) _handler.ApplyEvent(evt);
+                    if (evt is not IRahmenEvent) Wende(evt);
                     _state.Version++;
                 }
                 _verarbeiteteCommandIds.Add(cmdEnvelope.CommandId);
