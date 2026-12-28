@@ -134,6 +134,7 @@ public sealed partial class Erzeuger
         var decides = _m.L("decider").Where(d => d.S("aggregat") == n).Select(d => Rumpf($"decide:{n}/{d.S("command")}",
             $"public IEnumerable<OneOf<{string.Join(", ", d.L("ergibt").Select(e => Typ(e.S("event"), ns)))}>> Decide({d.S("command")} {Param(d, "cmd")})", d.S("rumpf")));
         var applies = _m.L("applier").Where(x => x.S("aggregat") == n).Select(x => Rumpf($"apply:{n}/{x.S("event")}", $"public void Apply({x.S("event")} {Param(x, "evt")})", x.S("rumpf")));
+        foreach (var q in a.L("fragen").Select(f => f.S("query")).Where(q => !Regex.IsMatch(a.T("deciderZusatz") ?? "", $@"\bFrage\(\s*{Regex.Escape(q)}\b"))) _unbekannt.Add($"Aggregat {n}: die Frage {q} hat keinen Code");
         string Teil(string art, IEnumerable<string> l, string? zusatz) =>
             $"public partial class {n}\n{{\n    public partial class {art} : I{art}<{n}>\n    {{\n" + string.Join('\n', l) + (string.IsNullOrEmpty(zusatz) ? "" : "\n" + Ein(zusatz, 8) + "\n") + "    }\n}\n";
         Datei(ns, n + ".Decider", Teil("Decider", decides, a.T("deciderZusatz")));
