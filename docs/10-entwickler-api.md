@@ -214,8 +214,8 @@ public sealed record Schadensbewertung(
   `<Wurzel>.Uebersetzungen/<Bereich>/Uebersetzungen.cs` (das einzige Projekt der Anwendung neben Speicher, Akteuren und Komposition, das Kataloge
   referenziert; die Domäne bleibt rein). Der Konstruktor nimmt die Quelle, `Translate()` baut das Ziel aus ihren Feldern, ohne Logik
   (`Guid` ⇄ `Id<T>` als `new(source.Feld)` bzw. `source.Feld.Wert`); der Compiler prüft es, der Editor schreibt `Translate()` aus der Verdrahtung. Wohin sie gehört, sagt nur der Typ: jede
-  Ausgabe eines laufenden Graphen mit Typ `TSource` (Ausgang oder Zwischenstand), die Nachricht eines Clients am Kopf, die Antwort eines Aggregats auf
-  den Command einer Übersetzung (dann ist `TSource` ein Event, CQRS123). Ein Ausgang eines laufenden Katalog-Graphen ohne Empfänger ist CQRS120.
+  Ausgabe eines laufenden Graphen mit Typ `TSource` (Ausgang oder Zwischenstand), die Nachricht eines Clients am Kopf, jedes Event aus dem Log
+  („wenn X, dann Y“: `TSource` ist ein Event, der Konstruktor darf dahinter `Herkunft h` nehmen, CQRS123). Ein Ausgang eines laufenden Katalog-Graphen ohne Empfänger ist CQRS120.
 
   ```csharp
   // Pruefdomaene.Uebersetzungen/Messung/Uebersetzungen.cs — Client ↦ Katalog Rechenwerk (Kopf), dessen Ergebnis ↦ Aggregat
@@ -323,7 +323,7 @@ Webhook), ist keine App, sondern die Instanz einer Funktion ohne Eingang (§10.3
 Ein Ablauf über mehrere Aggregate ist ein **Vorgangs-Aggregat** plus **Graphen** eines Katalogs als Kanten, verbunden über Übersetzungen (Sonde
 `Fluss.cs.txt`, `Katalog.Pruefung.*`, `Uebersetzungen.Leihwesen.cs.txt`): ein Akteur gibt eine Nachricht der Domäne hinein (`RueckgabeGescannt`),
 eine Kopf-Übersetzung macht daraus den Eingang des Graphen; der Start legt den Vorgang an (`Starte` mit `h.NeueId("pruefung")`, übersetzt in
-`StartePruefung`), dessen Event kommt als Antwort-Übersetzung zurück (`PruefungGestartet` ↦ `Gestartet`); daraus gibt der Start als Strom je Seite eine
+`StartePruefung`), dessen Event kommt über eine Übersetzung zurück (`PruefungGestartet` ↦ `Gestartet`); daraus gibt der Start als Strom je Seite eine
 Nachricht (Je), der Prüfer meldet jede Seite dem Vorgang (übersetzt in `VermerkeSeite`), der mitzählt und nach der letzten abschließt; eine Frist
 desselben Aggregats bricht nach Zeit ab. Was zusammengeführt, gezählt
 oder zurückgenommen wird (fremde Rückmeldungen, Zählung, Kompensation), entscheidet das Aggregat; was danach ein Graph rechnen soll, gibt ein Client,
@@ -396,7 +396,7 @@ Prüfen heißt Bauen (W5). Die Liste „Regel → Build-Gegenstück“ der Gramm
 | R18 | Die Hausregel für Actors: ein Weg je Absicht (nur Framework-Code) | CQRS112/113 |
 | R19 | Zustand einer Funktion nur über `IZustand<T>` im Konstruktor | CQRS105, CQRS100 |
 | R20 | Ein Command ohne Ziel hat genau einen Empfänger (im Graphen die Knoten, die seinen Erzeuger in `Von` nennen; sonst ein Graph-Kopf); ein Graph ist kreisfrei über seine Knoten, jeder Knoten trägt `[Kopf]` oder `[Von(nameof(…))]`, je Eingangstyp ein Kopf, ein `Auf` nimmt genau eine Nachricht (CQRS100); jede Instanz passt zu ihrem Graphen | CQRS116, CQRS115, CQRS117 (Warnung), Start-Prüfung (`GraphInstanzen.Aus`) |
-| R22 | Eine Übersetzung (`class … : ITranslate<TSource, TTarget>` in `<Wurzel>.Uebersetzungen`) nimmt einen Command ohne Ziel, ein Antwort-Event oder eine Meldung und erzeugt einen Command; ihr Konstruktor nimmt genau die Quelle, `Translate()` baut das Ziel vollständig (Compiler); ein Graph nennt sie nie als Knoten; ein Ausgang eines laufenden Katalog-Graphen hat einen Empfänger; eine Antwort-Übersetzung nimmt ein Event, das das Decide eines übersetzten Commands ausgeben kann | CQRS119, CQRS121, CQRS115, CQRS120, CQRS123 |
+| R22 | Eine Übersetzung (`class … : ITranslate<TSource, TTarget>` in `<Wurzel>.Uebersetzungen`) nimmt einen Command ohne Ziel, ein Event oder eine Meldung und erzeugt einen Command; ihr Konstruktor nimmt genau die Quelle (bei einem Event wahlweise dahinter die `Herkunft`), `Translate()` baut das Ziel vollständig (Compiler); ein Graph nennt sie nie als Knoten; ein Ausgang eines laufenden Katalog-Graphen hat einen Empfänger; ein Event, das eine Übersetzung nimmt, gibt irgendein Decide aus | CQRS119, CQRS121, CQRS115, CQRS120, CQRS123 |
 | R21 | Ein Bündel (`Buendel<A, B, …>` als Eingang eines `Auf`) bündelt verschiedene persistente Events mit ableitbarem Schlüssel: eine gemeinsame `Id<T>`, sonst `[Ueber<T>]`; keine = global | CQRS057, CQRS118 |
 
 Dazu die Projektstruktur ([07](07-projektstruktur.md), CQRS098): wo eine Primitive liegt, sagt die Tabelle `Abstractions/Projektstruktur.cs`.

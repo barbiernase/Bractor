@@ -136,17 +136,17 @@ public static class Grammatik
             + "ITranslate<TSource, TTarget> { public TTarget Translate() => new(Ziel: source.Feld, …); } in <Wurzel>.Uebersetzungen/<Bereich>/Uebersetzungen.cs. "
             + "Der Konstruktor nimmt genau die Quelle, Translate() baut das Ziel aus ihren Feldern, ohne Logik (Guid ⇄ Id<T> "
             + "als new(…) bzw. .Wert) — der Compiler prüft, dass es vollständig ist; der Editor schreibt Translate() aus der Verdrahtung. Sie nimmt einen Command "
-            + "ohne Ziel, ein Event (eine Antwort) oder die Meldung einer Funktion ohne Eingang (GR-OHNE-EINGANG) und erzeugt einen Command. Wohin, "
+            + "ohne Ziel, ein Event oder die Meldung einer Funktion ohne Eingang (GR-OHNE-EINGANG) und erzeugt einen Command. Wohin, "
             + "entscheidet der Typ: jede Ausgabe eines laufenden Graphen mit Typ TSource wird im Kind übersetzt, jede Meldung einer laufenden Instanz im "
-            + "Rechnerdienst, ein Command ohne Ziel eines Clients am Kopf, eine Antwort gleich nach dem Senden; TTarget geht an sein Aggregat "
+            + "Rechnerdienst, ein Command ohne Ziel eines Clients am Kopf, ein Event aus dem Log (wenn X, dann Y; wahlweise mit Herkunft); TTarget geht an sein Aggregat "
             + "bzw. an den Kopf genau eines Graphen. Ein Graph nennt sie nie als Knoten. Nur das Projekt der Übersetzungen referenziert Kataloge: die Domäne "
             + "(Schreib- und Leseseite) bleibt rein und kennt keinen Katalog.", "error",
             [An("CQRS119", "Domain.SourceGeneration/GraphAnalyzer.cs (der Konstruktor nimmt nicht genau die Quelle; Lesart Uebersetzungsform)"),
              An("CQRS120", "Infrastructure.SourceGeneration/GesamtbildAnalyzer.cs (ein Ausgang eines laufenden Katalog-Graphen ohne Empfänger)"),
-             An("CQRS121", "Domain.SourceGeneration/GraphAnalyzer.cs (TEin weder Command ohne Ziel noch Antwort-Event noch Meldung, TAus kein Command)"),
+             An("CQRS121", "Domain.SourceGeneration/GraphAnalyzer.cs (TEin weder Command ohne Ziel noch Event noch Meldung, TAus kein Command)"),
              An("CQRS098", "Domain.SourceGeneration/LageAnalyzer.cs (eine Übersetzung außerhalb von <Wurzel>.Uebersetzungen)"),
              new("check", null, "GraphExtractor.Kern/Lagepruefung.cs (Schreib- oder Leseseite referenziert einen Katalog)"),
-             An("CQRS123", "Infrastructure.SourceGeneration/GesamtbildAnalyzer.cs (Antwort-Übersetzung nimmt ein Event, das das Decide nicht ausgibt)"),
+             An("CQRS123", "Infrastructure.SourceGeneration/GesamtbildAnalyzer.cs (eine Übersetzung nimmt ein Event, das kein Decide ausgibt)"),
              An("CQRS115", "Domain.SourceGeneration/GraphAnalyzer.cs (ein Graph nennt eine Übersetzung als Knoten)"),
              new("compiler", null, "Translate() baut das Ziel vollständig (fehlt ein Parameter, baut es nicht)"),
              new("generator", null, "Infrastructure.SourceGeneration/GraphGenerator.cs (GeneratedUebersetzungen: Konstruktor mit den Feldern der Quelle, dann Translate())"),

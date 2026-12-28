@@ -12,8 +12,8 @@ namespace Abstractions;
 /// }
 /// </code>
 /// <para>Wohin, sagen nur die Typen (Invariante 3): was ein laufender Graph ausgibt (Ausgang oder Zwischenstand) und <typeparamref name="TSource"/> ist,
-/// wird im Kind des Knotens übersetzt; die Nachricht eines Clients beim Annehmen am Kopf; ein Event, mit dem ein Aggregat den Command einer Übersetzung
-/// beantwortet, gleich nach dem Senden (eine Antwort-Übersetzung). <typeparamref name="TTarget"/> geht an sein Aggregat bzw. an den Kopf genau eines
+/// wird im Kind des Knotens übersetzt; die Nachricht eines Clients beim Annehmen am Kopf; ein Event aus dem Log, jedes dieses Typs („wenn X, dann Y“;
+/// der Konstruktor darf dahinter die <see cref="Herkunft"/> nehmen: an welchem Aggregat es geschah). <typeparamref name="TTarget"/> geht an sein Aggregat bzw. an den Kopf genau eines
 /// Graphen. Den Aufruf erzeugt der Generator (<c>GeneratedUebersetzungen</c>, reflexionsfrei).</para>
 /// </summary>
 public interface ITranslate<TSource, TTarget>

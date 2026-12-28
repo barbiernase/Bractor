@@ -300,9 +300,13 @@ Event (eine Antwort), `TTarget` ein Command (CQRS121); ein Graph nennt eine Übe
 - **Ausgang und Zwischenstand:** jede Ausgabe eines laufenden Graphen mit Typ `TSource` übersetzt das Kind gleich nach dem Rechnen (inline, ohne
   Parent, Zustand, Konfig oder Rechner) — einen Command an ein Aggregat sendet es sofort (Id aus Aufruf, Ort der Übersetzung und Stelle), einen
   Command ohne Ziel gibt es an den Kopf genau eines Graphen. Ein Ausgang eines laufenden Katalog-Graphen ohne Empfänger ist CQRS120.
-- **Antwort:** antwortet das Aggregat auf den Command einer Übersetzung mit einem Event, das eine Übersetzung nimmt, rechnet das Kind sie gleich
-  weiter (Antwort-Übersetzung; das Event muss eines sein, das das Decide des übersetzten Commands ausgeben kann, CQRS123). Ihr Ergebnis geht an den
-  Kopf eines Graphen.
+- **Event („wenn X, dann Y“):** nimmt eine Übersetzung ein Event, dann **jedes** dieses Typs, gleich, wer es ausgelöst hat — aus dem Log
+  (`Infrastructure/Uebersetzer`): je Übersetzung ein Übersetzer (Kind `uebersetzer-<Name>`, eine Adresse), geweckt am Commit und vom Takt, in der
+  Reihenfolge des Logs bis zum Horizont. Die Position (`cqrs_uebersetzer`) rückt erst vor, wenn der Command entschieden ist; seine Id kommt aus
+  Übersetzung und Event, nach einem Absturz wirkt er deshalb einmal. Sie beginnt am Ende des Logs, wie es bei ihrer Inbetriebnahme steht. Lässt sich ein
+  Event nicht übersetzen, wird es als Dead-Letter vermerkt und übergangen. Der Akteur der Kette reist mit. Braucht sie die Id des Aggregats, an dem das Event
+  geschah, nimmt ihr Konstruktor dahinter die `Herkunft` (`h.Id<T>()`). Kein Decide gibt das Event aus: CQRS123. Hört zugleich ein Client dasselbe Event
+  und schickt denselben Command (Reaktionen), wirkt er zweimal — je Absicht ein Weg.
 - **Kopf:** einen Command ohne Ziel eines Clients (eine Nachricht der Domäne) übersetzt der Eingang in den Eingang eines Graphen
   (`Verkettung.Ziele`).
 - **Meldung:** eine Übersetzung mit einer **Meldung** als Quelle (`ITranslate<DateiGefunden, LiesBild>`) rechnet der Rechnerdienst, der die Instanz
@@ -623,7 +627,7 @@ Das Format steht an einer Stelle (`Abstractions/Spur/WirkerId.cs`), den Weg eine
 **Mitschrift eines Testlaufs** (`Infrastructure/Testlauf/Mitschrift.cs`, nur Sim mit `Umgebung:Mitschrift`): jede Nachricht (`<schema>.nachricht`) und jeder Aufruf
 eines Blocks samt Stand am Eingang und am Ausgang (`<schema>.schritt`), vollständig, anders als die Hinweise der Spur. Nummern und JSON entstehen beim Aufruf, geschrieben
 wird dahinter; `GET /einblick/aufzeichnung` wartet, bis alles steht, und gibt sie als JSON. Der Bractor-editor spielt sie ab wie ein Debugger, das Backend hält nie an.
-Heute schreiben Decide und Apply mit; ein Command, den ein noch nicht mitgeschriebener Block schickt, steht mit seinem Absender als „von draußen“ darin. Stände stehen
+Heute schreiben Decide, Apply, die Übersetzer und die Uhr mit; ein Command, den ein noch nicht mitgeschriebener Block schickt, steht mit seinem Absender als „von draußen“ darin. Stände stehen
 nicht im generierten JSON-Kontext, für sie gilt derselbe Rückfall wie bei den Snapshots. Test: `Verhalten.Tests/MitschriftTests.cs`.
 
 ## 4.10 Offen
