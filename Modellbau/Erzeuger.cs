@@ -5,11 +5,9 @@ using System.Text.RegularExpressions;
 namespace Modellbau;
 
 /// <summary>Was Bractor schon hat und das Modell (noch) nicht beschreibt.</summary>
-/// <param name="Typen">Typnamen außerhalb der erzeugten Dateien (Queries und Antworten der Leseseite, Kataloge).</param>
-/// <param name="Namespaces">Für die <c>using</c> der Akteure.</param>
 /// <param name="Usings">Je Katalog, den Bractor schon hat, was seine Dateien einbinden: Welches Paket ein Rumpf braucht, steht nicht im Modell.</param>
 /// <param name="Projekte">Die Projektdateien (Projektname → Text), an denen neue Kataloge hängen.</param>
-public sealed record Umgebungswissen(IReadOnlySet<string> Typen, IReadOnlyCollection<string> Namespaces, IReadOnlyDictionary<string, string[]> Usings, IReadOnlyDictionary<string, string> Projekte);
+public sealed record Umgebungswissen(IReadOnlyDictionary<string, string[]> Usings, IReadOnlyDictionary<string, string> Projekte);
 
 /// <param name="Dateien">Pfad in der Solution → Text.</param>
 /// <param name="Bloecke">Karte des Editors (<c>decide:…</c>, <c>apply:…</c>, <c>uebersetzung:…</c>) → ihr Code: daran zeigt sich, was sich geändert hat.</param>
@@ -24,7 +22,7 @@ public sealed record Erzeugnis(IReadOnlyDictionary<string, string> Dateien, IRea
 public sealed record Laufwerte(SortedDictionary<string, JsonObject> Vorgaenge, SortedDictionary<string, JsonObject> Graphen);
 
 /// <summary>
-/// STUFE 1: Modell → API. Schreibt die Aggregate mit ihren Nachrichten, Decide und Apply, die Kataloge mit Funktionen und Graphen, die Übersetzungen, die Vorgänge und die Rechte der Akteure — genau in den Formen, die ein Mensch auch
+/// STUFE 1: Modell → API. Schreibt die Aggregate mit ihren Nachrichten, Decide und Apply, die Kataloge mit Funktionen und Graphen, die Übersetzungen, die Vorgänge, die Leseseite (Read-Models, Stores, Projektionen, Reader) und die Rechte der Akteure — genau in den Formen, die ein Mensch auch
 /// schriebe. Er deutet nichts: Fehlt im Modell etwas, fehlt es im Code, und der Compiler bzw. ein Analyzer sagt es. Jeder Rumpf steht unter <c>#line</c> mit der Id seiner Karte.
 /// </summary>
 public sealed partial class Erzeuger
@@ -70,6 +68,7 @@ public sealed partial class Erzeuger
         e.Kataloge();
         e.Uebersetzungen();
         foreach (var v in modell.L("vorgaenge")) e.Vorgang(v);
+        e.Leseseite();
         var akteure = e.Akteure();
         return new Erzeugnis(e._dateien, e._bloecke, akteure, e._unbekannt, e._umgebungen);
     }
@@ -77,14 +76,18 @@ public sealed partial class Erzeuger
     // ── Schreiben ──
 
     public static bool IstKatalog(string ns) => ns.EndsWith(".Katalog") && ns != "Core.Katalog";      // der des Frameworks kommt aus Bractor
-    private static bool IstDomaene(JsonNode x) => x.S("namespace") is var n && n.StartsWith("Domain.") && !n.StartsWith("Domain.Projections");
+    public const string Lesen = "Domain.Projections", Stores = "Domain.Infrastructure";      // die Leseseite: ihre Formen und die Umsetzungen der Stores
+    private static bool IstLeseseite(JsonNode x) => x.S("namespace") is var n && (n == Lesen || n.StartsWith(Lesen + "."));
+    private static bool HatNachrichten(JsonNode x) => IstDomaene(x) || IstLeseseite(x) || IstKatalog(x.S("namespace"));
+    private static bool IstDomaene(JsonNode x) => x.S("namespace") is var n && n.StartsWith("Domain.") && !IstLeseseite(x);
     private static string Ein(string s, int n = 4) => string.Join('\n', s.Split('\n').Select(z => z.Trim().Length == 0 ? z : new string(' ', n) + z));
     private static string Doku(string? d) => string.IsNullOrEmpty(d) ? "" : "/// <summary>" + (Regex.Replace(d.Split("\n\n")[0], @"\s*\n\s*", " ") is var t && t.Contains("&lt;") ? t : t.Replace("&", "&amp;")) + "</summary>\n";
 
     private void Datei(string ns, string name, string text)
     {
-        var p = (IstKatalog(ns) ? ns : "Domain/" + ns["Domain.".Length..].Replace('.', '/')) + "/" + name + ".cs";
-        var usings = string.Concat(new[] { "Abstractions" }.Concat(_w.Usings.GetValueOrDefault(ns, [])).Distinct().Select(u => $"using {u};\n"));
+        var projekt = IstKatalog(ns) ? ns : new[] { Lesen, Stores }.FirstOrDefault(l => ns == l || ns.StartsWith(l + ".")) ?? "Domain";
+        var p = (projekt + "/" + ns[projekt.Length..].TrimStart('.').Replace('.', '/')).TrimEnd('/') + "/" + name + ".cs";
+        var usings = string.Concat(new[] { "Abstractions" }.Concat(projekt is Lesen or Stores ? LeseUsings(projekt) : _w.Usings.GetValueOrDefault(ns, [])).Distinct().Select(u => $"using {u};\n"));
         _dateien[p] = _dateien.TryGetValue(p, out var da) ? da + "\n" + text : Kopf + usings + $"\nnamespace {ns};\n\n" + text;
     }
 
@@ -102,7 +105,7 @@ public sealed partial class Erzeuger
 
     private void Nachrichten()
     {
-        foreach (var r in _m.L("records").Where(r => (IstDomaene(r) || IstKatalog(r.S("namespace"))) && Arten.ContainsKey(r.S("kind"))))
+        foreach (var r in _m.L("records").Where(r => HatNachrichten(r) && Arten.ContainsKey(r.S("kind"))))
         {
             var ns = r.S("namespace");
             var (datei, marke) = Arten[r.S("kind")];
@@ -111,7 +114,7 @@ public sealed partial class Erzeuger
             var kopf = $"public record {r.S("name")}(" + (felder.Count > 0 ? "\n    " + string.Join(",\n    ", felder) : "") + ")" + (marke == "" ? "" : " : " + marke);
             Datei(ns, datei, Doku(r.T("doku")) + kopf + (r.T("zusatz") is { Length: > 0 } z ? "\n{\n" + Ein(z) + "\n}\n" : ";\n"));
         }
-        foreach (var e in _m.L("enums").Where(e => IstDomaene(e) || IstKatalog(e.S("namespace"))))
+        foreach (var e in _m.L("enums").Where(HatNachrichten))
             Datei(e.S("namespace"), "Enums", Doku(e.T("doku")) + $"public enum {e.S("name")} {{ {string.Join(", ", e.Namen("werte"))} }}\n");
     }
 
@@ -394,10 +397,98 @@ public sealed partial class Erzeuger
             && r.L("felder").All(f => f.T("standard") is not null || f.S("typ").EndsWith('?') || Voll_(f.S("typ"), wert[f.S("name")])));
     }
 
+    // ── Die Leseseite: Read-Models, Stores mit ihren Fähigkeiten, Projektionen, Reader ──
+
+    /// <summary>Je Store-Klasse (docs/04 §4.3) die Basis seiner Umsetzung: was ihr Konstruktor nimmt und was er weitergibt.</summary>
+    private static readonly Dictionary<int, (string Basis, string Nimmt, string Gibt)> Storebasis = new()
+    {
+        [1] = ("MartenStore", "IDocumentStore store", "store"), [2] = ("DateiZiel", "StoreOrte orte", "orte.Verzeichnis(nameof({0}))"), [3] = ("DateiSink", "StoreOrte orte", "orte.Verzeichnis(nameof({0}))"),
+    };
+
+    /// <summary>Ein Rumpf der Leseseite nennt Nachrichten und Datentypen jeder Domäne.</summary>
+    private IEnumerable<string> LeseUsings(string projekt) => _m.L("records").Concat(_m.L("enums")).Concat(_m.L("readModels")).Where(r => IstDomaene(r) || IstLeseseite(r)).Select(r => r.S("namespace"))
+        .Distinct().Order(StringComparer.Ordinal).Concat(projekt == Stores ? ["Core", "Marten"] : []);
+
+    private void Leseseite()
+    {
+        foreach (var x in new[] { "readModels", "stores", "projektionen", "reader" }.SelectMany(c => _m.L(c)).Where(x => !IstLeseseite(x))) _unbekannt.Add($"{x.S("name")} liegt in {x.S("namespace")}; die Leseseite läuft nur unter {Lesen}");
+        foreach (var r in _m.L("readModels").Where(IstLeseseite))
+        {
+            var ns = r.S("namespace");
+            var felder = r.L("felder").Select(f => $"public {Typ(f.S("typ"), ns)} {f.S("name")} {{ get; init; }}" + (f.T("standard") is { } s ? $" = {s};" : ""));
+            Datei(ns, "ReadModels", Doku(r.T("doku")) + $"public partial record {r.S("name")} : {(r.B("geteilt") ? "IGeteiltesReadModel" : "IReadModel")}\n{{\n" + Ein(string.Join('\n', felder)) + (r.T("zusatz") is { Length: > 0 } z ? "\n\n" + Ein(z) : "") + "\n}\n");
+        }
+        var faehigkeiten = new Dictionary<string, (string Typ, string Name)>();
+        foreach (var s in _m.L("stores").Where(IstLeseseite)) Store(s, faehigkeiten);
+
+        // Was ein Handle darf, steht in seiner Signatur: je Fähigkeit ein Parameter, benannt nach ihr (IFindModell findModell).
+        string Darf(JsonNode h) => string.Concat(h.Namen("fns").Select(f => faehigkeiten.TryGetValue(f, out var x) ? $", {x.Typ} {char.ToLowerInvariant(x.Name[1])}{x.Name[2..]}" : ""));
+        string Zusatz(JsonNode p) => p.T("zusatz") is { Length: > 0 } z ? "\n" + Ein(z) + "\n" : "";
+        foreach (var p in _m.L("projektionen").Where(IstLeseseite))
+        {
+            var (ns, name) = (p.S("namespace"), p.S("name"));
+            var aufs = new List<string>();
+            foreach (var h in p.L("handles"))
+            {
+                var b = h["buendel"];
+                var events = b is null ? [h.S("event")] : b.Namen("events").ToList();
+                var rumpf = h.T("rumpf");
+                if (string.IsNullOrWhiteSpace(rumpf)) { _unbekannt.Add($"Projektion {name}: {string.Join(" ⋈ ", events)} hat keinen Code"); continue; }
+                var ein = b is null ? Typ(events[0], ns) : $"{(b.T("ueber") is { Length: > 0 } k ? $"[Ueber<{Typ(k, ns)}>] " : "")}Buendel<{string.Join(", ", events.Select(e => Typ(e, ns)))}>";
+                aufs.Add(Rumpf($"projektion:{name}/{string.Join("+", events)}", $"public {(rumpf.Contains("await ") ? "async " : "")}Task Auf({ein} e, Herkunft h{Darf(h)})", rumpf));
+            }
+            if (aufs.Count > 0) Datei(ns, name, Doku(p.T("doku")) + (p.B("mindestensEinmal") ? "[MindestensEinmal]\n" : "") + $"public sealed class {name} : IProjektion\n{{\n" + string.Join('\n', aufs) + Zusatz(p) + "}\n");
+        }
+        foreach (var r in _m.L("reader").Where(IstLeseseite))
+        {
+            var (ns, name) = (r.S("namespace"), r.S("name"));
+            var fragen = new List<string>();
+            foreach (var h in r.L("handles"))
+            {
+                var antworten = h.Namen("responses").Select(a => Typ(a, ns)).ToList();
+                if (antworten.Count == 0) { _unbekannt.Add($"Reader {name}: {h.S("query")} hat keine Antwort"); continue; }
+                fragen.Add(Rumpf($"reader:{name}/{h.S("query")}", $"public async Task<{(antworten.Count == 1 ? antworten[0] : $"OneOf<{string.Join(", ", antworten)}>")}> Frage({Typ(h.S("query"), ns)} query{Darf(h)})",
+                    Code(h, $"Reader {name}: {h.S("query")}")));
+            }
+            if (fragen.Count > 0) Datei(ns, name, Doku(r.T("doku")) + $"public sealed class {name} : IReader\n{{\n" + string.Join('\n', fragen) + Zusatz(r) + "}\n");
+        }
+    }
+
+    /// <summary>Der Rumpf; ohne einen baut der Rest trotzdem, und wer ihn ruft, erfährt es.</summary>
+    private string Code(JsonNode x, string was)
+    {
+        if (x.T("rumpf") is { } r && !string.IsNullOrWhiteSpace(r)) return r;
+        _unbekannt.Add(was + " hat keinen Code");
+        return $"throw new NotImplementedException(\"{was} hat noch keinen Code\");";
+    }
+
+    private static string Faehigkeit(JsonNode f) => f.T("faehigkeit") is { Length: > 1 } n ? n : "I" + Regex.Replace(f.S("name"), "Async$", "");
+
+    /// <summary>Ein Store: je Funktion eine Fähigkeit (CQRS051), das Bündel aller, und seine Umsetzung.</summary>
+    private void Store(JsonNode s, Dictionary<string, (string Typ, string Name)> faehigkeiten)
+    {
+        var (ns, name, impl) = (s.S("namespace"), s.S("name"), s["impl"]);
+        foreach (var f in s.L("readFns").Where(f => f.S("rueckgabe") == "")) _unbekannt.Add($"Store {name}: {f.S("name")} hat keine Rückgabe");
+        var fns = s.L("writeFns").Select(f => (F: f, Liest: false)).Concat(s.L("readFns").Where(f => f.S("rueckgabe") != "").Select(f => (F: f, Liest: true))).ToList();
+        string Kopf(JsonNode f, bool liest, string ns) => $"Task{(liest ? $"<{Typ(f.S("rueckgabe"), ns)}>" : "")} {f.S("name")}({string.Join(", ", f.L("params").Select(p => Typ(p.S("typ"), ns) + " " + p.S("name") + (p.T("standard") is { } d ? " = " + d : "")))})";
+        var formen = string.Concat(fns.Select(x => Doku(x.F.T("doku")) + $"public interface {Faehigkeit(x.F)} : {(x.Liest ? "IReadStore" : "IWriteStore")} {{ {Kopf(x.F, x.Liest, ns)}; }}\n\n"));
+        Datei(ns, name, formen + Doku(s.T("doku")) + $"public interface {name} : {string.Join(", ", new[] { "IStore" }.Concat(fns.Select(x => Faehigkeit(x.F))))} {{ }}\n");
+        foreach (var x in fns) faehigkeiten[x.F.S("_id")] = ($"global::{ns}.{Faehigkeit(x.F)}", Faehigkeit(x.F));
+
+        var klasse = s.L("klassen").Select(k => int.Parse(k.ToString())).DefaultIfEmpty(1).First();
+        if (!Storebasis.TryGetValue(klasse, out var basis)) { _unbekannt.Add($"Store {name}: die Klasse {klasse} gibt es nicht"); return; }
+        // Eine neue Generation leert, was der Store schreibt: die Read-Models an ihm und die, die seine Schreib-Fähigkeiten nehmen.
+        var dokumente = klasse != 1 ? [] : _m.L("readModels").Where(r => r.S("store") == name || r.S("amStore") == name || s.L("writeFns").Any(f => f.L("params").Any(p => Kurz(p.S("typ")) == r.S("name")))).Select(r => $"typeof({Voll(r.S("name"))})");
+        // Ein neuer Store nennt seine Umsetzung noch nicht: Sie heißt wie er, ohne das I.
+        var (ort, umsetzung) = impl.S("name") != "" ? (impl.S("namespace"), impl.S("name")) : (Stores + ns[Lesen.Length..], Regex.Replace(name, "^I(?=\\p{Lu})", ""));
+        Datei(ort, umsetzung, Doku(impl.T("doku")) + $"public sealed class {umsetzung}({basis.Nimmt}) : {basis.Basis}({string.Join(", ", new[] { string.Format(basis.Gibt, umsetzung) }.Concat(dokumente))}), global::{ns}.{name}\n{{\n"
+            + string.Join('\n', fns.Select(x => { var r = Code(x.F, $"Store {name}: {x.F.S("name")}"); return Rumpf($"store:{name}/{x.F.S("name")}", $"public {(r.Contains("await ") ? "async " : "")}{Kopf(x.F, x.Liest, ort)}", r); })) + "}\n");
+    }
+
     private IReadOnlyDictionary<string, string[]> Akteure()
     {
-        var da = _records.Values.Where(r => (IstDomaene(r) || IstKatalog(r.S("namespace"))) && Arten.ContainsKey(r.S("kind")) && (r.S("kind") != "command" || r.S("aggregat") != "" || _genommen.Contains(r.S("name"))))
-            .Select(r => r.S("name")).Concat(_w.Typen).ToHashSet();
+        var da = _records.Values.Where(r => HatNachrichten(r) && Arten.ContainsKey(r.S("kind")) && (r.S("kind") != "command" || r.S("aggregat") != "" || _genommen.Contains(r.S("name"))))
+            .Select(r => r.S("name")).ToHashSet();
         var aus = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
         var texte = new List<string>();
         foreach (var a in _m.L("akteure").GroupBy(a => a.S("name")).Select(g => g.Last()))
@@ -409,7 +500,7 @@ public sealed partial class Erzeuger
             aus[n] = a.Namen("darf").Where(t => da.Contains(t) && _records.TryGetValue(t, out var r) && r.S("kind") == "command").Order(StringComparer.Ordinal).ToArray();
             texte.Add(Doku(a.T("doku")) + $"public sealed record {n} : IAkteur" + string.Concat(z.Select(x => ",\n    " + x)) + ";\n");
         }
-        var usings = _w.Namespaces.Concat(_m.L("aggregate").Concat(_records.Values).Select(a => a.S("namespace")).Where(n => n.StartsWith("Domain.") || IstKatalog(n))).Distinct().Order(StringComparer.Ordinal);
+        var usings = _m.L("aggregate").Concat(_records.Values).Select(a => a.S("namespace")).Where(n => n.StartsWith("Domain.") || IstKatalog(n)).Distinct().Order(StringComparer.Ordinal);
         _dateien["Domain.Akteure/Akteure.cs"] = Kopf + "using Abstractions;\n" + string.Concat(usings.Select(u => $"using {u};\n")) + "\nnamespace Domain.Akteure;\n\n" + string.Join('\n', texte);
         return aus;
     }

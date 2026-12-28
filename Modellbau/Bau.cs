@@ -30,7 +30,7 @@ public sealed partial class Bau(string solution, string ablage)
     private readonly SemaphoreSlim _einer = new(1);
 
     [GeneratedRegex(@"^\s*(.+?)\((\d+),(\d+)\): error (\w+): (.+?)(?: \[[^\]]*\])?$", RegexOptions.Multiline)] private static partial Regex Meldung();
-    [GeneratedRegex(@"(decide|apply|uebersetzung|vorgang|funktion|umsetzung|graph)@([^@/\\]+)(?:@([^@/\\]+))?$")] private static partial Regex MarkeAmEnde();
+    [GeneratedRegex(@"(decide|apply|uebersetzung|vorgang|funktion|umsetzung|graph|projektion|reader|store)@([^@/\\]+)(?:@([^@/\\]+))?$")] private static partial Regex MarkeAmEnde();
     [GeneratedRegex(@"^(Commands|Events|Queries|Responses|ValueObjects|Enums|Konfigs|Graphen|Meldungen)\.cs$")] private static partial Regex Nachrichtendatei();
 
     /// <summary>Die Id einer Karte als Dateiname für <c>#line</c>; ein Doppelpunkt darin verwirrte die Fehlerausgabe von MSBuild.</summary>
@@ -147,10 +147,11 @@ public sealed partial class Bau(string solution, string ablage)
         var liste = Path.Combine(Kopie, ".modell");
         var vorher = (Text(liste) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
         var aggregate = e.Bloecke.Keys.Where(k => k.StartsWith("decide:")).Select(k => k["decide:".Length..].Split('/')[0]).ToHashSet();
-        // Wo das Modell ein Aggregat oder einen Katalog beschreibt, gelten seine Dateien allein; Hilfsklassen, die nur Bractor hat, bleiben. Die Übersetzungen sind ganz die des Modells.
-        bool Eigen(string p) => p.StartsWith("Domain/") || p.StartsWith("Domain.Uebersetzungen/") && p.EndsWith(".cs") || Erzeuger.IstKatalog(p.Split('/')[0]) && p.EndsWith(".cs");
-        var ordnerUe = Path.Combine(Kopie, "Domain.Uebersetzungen");
-        foreach (var f in Directory.EnumerateFiles(ordnerUe, "Uebersetzungen.cs", SearchOption.AllDirectories)) vorher.Add(Path.GetRelativePath(Kopie, f).Replace('\\', '/'));
+        // Wo das Modell ein Aggregat oder einen Katalog beschreibt, gelten seine Dateien allein; Hilfsklassen, die nur Bractor hat, bleiben. Die Übersetzungen und die Leseseite sind ganz die des Modells.
+        string[] ganz = ["Domain.Uebersetzungen", Erzeuger.Lesen, Erzeuger.Stores];
+        bool Eigen(string p) => p.StartsWith("Domain/") || ganz.Any(g => p.StartsWith(g + "/")) && p.EndsWith(".cs") || Erzeuger.IstKatalog(p.Split('/')[0]) && p.EndsWith(".cs");
+        foreach (var g in ganz) foreach (var f in Directory.EnumerateFiles(Path.Combine(Kopie, g), "*.cs", SearchOption.AllDirectories))
+            if (Path.GetRelativePath(Path.Combine(Kopie, g), f).Replace('\\', '/') is var q && !q.StartsWith("obj/") && !q.StartsWith("bin/")) vorher.Add(g + "/" + q);
         foreach (var bereich in e.Dateien.Keys.Where(p => p.StartsWith("Domain/") || Erzeuger.IstKatalog(p.Split('/')[0])).Select(p => Path.GetDirectoryName(p)!).Distinct())
             foreach (var f in Directory.Exists(Path.Combine(Kopie, bereich)) ? Directory.GetFiles(Path.Combine(Kopie, bereich), "*.cs").Select(Path.GetFileName) : [])
                 if (Nachrichtendatei().IsMatch(f!) || aggregate.Contains(f!.Split('.')[0])) vorher.Add(bereich.Replace('\\', '/') + "/" + f);
@@ -170,11 +171,6 @@ public sealed partial class Bau(string solution, string ablage)
         if (_wissenVon == commit) return _wissen!;
         async Task<string> Zeige(string p) => (await MussAsync("git", ["-C", solution, "show", $"{commit}:{p}"], ct)).TrimStart('﻿');
         var dateien = (await MussAsync("git", ["-C", solution, "ls-tree", "-r", "--name-only", commit], ct)).Split('\n');
-        var leseseite = new StringBuilder();
-        foreach (var p in dateien.Where(p => p.StartsWith("Domain.Projections/") && p.EndsWith(".cs"))) leseseite.Append(await Zeige(p)).Append('\n');
-        var text = leseseite.ToString();
-        var typen = Regex.Matches(text, @"\brecord (\w+)").Select(x => x.Groups[1].Value).ToHashSet();
-        var namespaces = Regex.Matches(text, @"^namespace ([\w.]+);", RegexOptions.Multiline).Select(x => x.Groups[1].Value).Distinct().ToList();
         var (usings, projekte) = (new Dictionary<string, string[]>(), new Dictionary<string, string>());
         foreach (var k in dateien.Where(p => p.EndsWith(".csproj") && (Erzeuger.IstKatalog(p.Split('/')[0]) || p.StartsWith("Domain.Uebersetzungen/"))))
         {
@@ -185,7 +181,7 @@ public sealed partial class Bau(string solution, string ablage)
             usings[name] = [.. liste];
         }
         _wissenVon = commit;
-        return _wissen = new(typen, namespaces, usings, projekte);
+        return _wissen = new(usings, projekte);
     }
 
     // ── Der Compiler ──

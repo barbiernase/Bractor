@@ -105,6 +105,8 @@ public sealed partial class Laeufe(string ablage, Bau bau)
             await BeendeAsync(lauf);
             NpgsqlConnection.ClearAllPools();          // der Name kommt wieder: keine Verbindung zur alten Datenbank behalten
             await SqlAsync("postgres", $"drop database if exists \"{lauf}\" with (force)", ct);
+            // Stores der Klasse 2 und 3 legen ihre Dateien neben die Datenbank (StoreOrte); auch sie gehören zum Lauf.
+            if (Path.Combine(Path.GetTempPath(), "cqrs-stores", $"{lauf}_{Schema}") is var dateien && Directory.Exists(dateien)) Directory.Delete(dateien, recursive: true);
             Directory.Delete(ordner, recursive: true);
         }
         finally { _einer.Release(); }
