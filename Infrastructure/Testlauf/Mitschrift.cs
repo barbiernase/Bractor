@@ -17,8 +17,8 @@ public enum Nachrichtenart { Command, Event, Hinweis, Frist }
 /// <summary><c>Offen</c> bleibt stehen, wenn der Prozess mitten im Block endete.</summary>
 public enum Ergebnis { Offen, Fertig, Doppelt, Fehler }
 
-/// <summary>Was ein Block hinausgibt; ein Event mit seiner Version im Log.</summary>
-public readonly record struct Hinaus(object Nachricht, long? Version = null);
+/// <summary>Was ein Block hinausgibt; ein Event mit seiner Version im Log, ein Command mit seiner Id (daran erkennt ihn der nächste Block).</summary>
+public readonly record struct Hinaus(object Nachricht, long? Version = null, Guid? CommandId = null);
 
 /// <summary>
 /// Um jeden Aufruf eines Blocks <see cref="Beginne"/> und <see cref="Beende"/>. Nummern und JSON entstehen sofort (der Stand ändert sich danach), geschrieben wird dahinter:
@@ -52,6 +52,9 @@ public sealed class Mitschrift
         return _commands.GetOrAdd(env.CommandId, nr);
     }
 
+    /// <summary>Ging dieser Command schon einmal hinaus? Eine Wiederholung nach unbekanntem Ausgang ist kein neuer Schritt.</summary>
+    public bool Kennt(Guid commandId) => _commands.ContainsKey(commandId);
+
     /// <summary>Die Nummer eines Events nach seiner Stelle im Log; 0, wenn es vor der Mitschrift entstand.</summary>
     public long Event(Guid strom, long version) => _events.GetValueOrDefault((strom, version));
 
@@ -68,6 +71,7 @@ public sealed class Mitschrift
         {
             var nr = Neu(h.Nachricht, schritt, null, h.Version is null ? null : strom, h.Version);
             if (h.Version is { } v && strom is { } s) _events[(s, v)] = nr;
+            if (h.CommandId is { } id) _commands[id] = nr;
         }
         _zeilen.Writer.TryWrite(new Ende(schritt, Json(stand), ergebnis, fehler));
     }

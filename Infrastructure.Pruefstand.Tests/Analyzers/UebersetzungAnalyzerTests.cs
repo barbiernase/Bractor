@@ -53,8 +53,18 @@ public class UebersetzungAnalyzerTests
             public sealed class Anfrage_Rechne_1(Anfrage source) : ITranslate<Anfrage, Rechne> { public Rechne Translate() => new(Bezug: source.Konto.Wert, Betrag: source.Betrag); }
             public sealed class Gerechnet_Buche_1(Gerechnet source) : ITranslate<Gerechnet, Buche> { public Buche Translate() => new(AggregateId: new(source.Bezug), Betrag: source.Betrag); }
             public sealed class Gebucht_Bestaetigt_1(Gebucht source) : ITranslate<Gebucht, Bestaetigt> { public Bestaetigt Translate() => new(source.Betrag); }
-            """)).Should().BeEmpty("der Konstruktor nimmt die Quelle, Translate baut das Ziel (Faktor und Text aus dem Standard); eine "
-            + "Antwort-Übersetzung nimmt ein Event");
+            """)).Should().BeEmpty("der Konstruktor nimmt die Quelle, Translate baut das Ziel (Faktor und Text aus dem Standard); „wenn X, dann Y“ nimmt ein Event");
+
+    [Fact]
+    public async Task Hinter_einem_Event_darf_die_Herkunft_stehen_hinter_einem_Command_nicht()
+    {
+        (await Befunde("""
+            public sealed class Gebucht_Buche_1(Gebucht source, Herkunft h) : ITranslate<Gebucht, Buche> { public Buche Translate() => new(AggregateId: h.Id<Konto>(), Betrag: source.Betrag); }
+            """)).Should().BeEmpty("die Herkunft sagt, an welchem Aggregat das Event geschah");
+        (await Befunde("""
+            public sealed class Gerechnet_Buche_1(Gerechnet source, Herkunft h) : ITranslate<Gerechnet, Buche> { public Buche Translate() => new(h.Id<Konto>(), source.Betrag); }
+            """)).Select(b => b.Id).Should().Equal("CQRS119");
+    }
 
     [Fact]
     public async Task Ein_Konstruktor_ohne_genau_die_Quelle_ist_CQRS119()
@@ -65,7 +75,7 @@ public class UebersetzungAnalyzerTests
             """);
         befunde.Select(b => b.Id).Should().Equal("CQRS119", "CQRS119");
         befunde.Should().Contain(b => b.Text.Contains("'Gerechnet_Buche_1': der Konstruktor nimmt genau die Quelle — (Gerechnet source), nicht (System.Guid Bezug, int Betrag)"));
-        befunde.Should().Contain(b => b.Text.Contains("'Gebucht_Bestaetigt_1': der Konstruktor nimmt genau die Quelle — (Gebucht source)"));
+        befunde.Should().Contain(b => b.Text.Contains("'Gebucht_Bestaetigt_1': der Konstruktor nimmt genau die Quelle — (Gebucht source[, Herkunft h])"));
     }
 
     [Fact]

@@ -36,7 +36,7 @@ public sealed record KnotenPlan(string Name, string Funktion, IReadOnlyList<Oper
 /// sie nimmt und erzeugt, die Rechnung (Feld für Feld, ohne Logik). Sie hängt an keinem Graphen — wohin sie gehört, sagt der Typ, den sie nimmt
 /// (<see cref="Uebersetzungen"/>, docs/04 §4.4).
 /// </summary>
-public sealed record UebersetzungPlan(string Name, Type Ein, Type Aus, Func<object, object> Rechne);
+public sealed record UebersetzungPlan(string Name, Type Ein, Type Aus, Func<object, Herkunft?, object> Rechne);
 
 /// <summary>
 /// Die Übersetzungen der Anwendung nach dem Typ, den sie nehmen (Invariante 3: Routing über Typen). Eine Ausgabe eines Knotens, ein Event als Antwort auf

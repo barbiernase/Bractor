@@ -9,18 +9,19 @@ namespace Infrastructure.SourceGeneration
 {
     /// <summary>
     /// Die EINE Lesart einer ÜBERSETZUNG (docs/04 §4.4) für Generator, Analyzer und Extractor — nur Code-Fakten: eine Klasse der Anwendung mit
-    /// <c>ITranslate&lt;TSource, TTarget&gt;</c>. Ihr Konstruktor nimmt genau die Quelle (<c>TSource source</c>, sonst CQRS119); <c>Translate()</c> baut
-    /// das Ziel aus ihren Feldern — der Compiler prüft, dass es vollständig ist. <c>TSource</c> ist ein Command ohne Ziel, ein Event (eine Antwort) oder
+    /// <c>ITranslate&lt;TSource, TTarget&gt;</c>. Ihr Konstruktor nimmt genau die Quelle (<c>TSource source</c>, sonst CQRS119), bei einem Event wahlweise dahinter
+    /// die <c>Herkunft</c> (an welchem Aggregat es geschah); <c>Translate()</c> baut
+    /// das Ziel aus ihren Feldern — der Compiler prüft, dass es vollständig ist. <c>TSource</c> ist ein Command ohne Ziel, ein Event oder
     /// die Meldung einer Funktion ohne Eingang (<c>IMeldung</c>, docs/04 §4.7), <c>TTarget</c> ein Command, sonst CQRS121. Für den Editor liest sie aus dem Ausdruck in <c>Translate()</c>, welcher Parameter des Ziels aus welchem
     /// Feld der Quelle kommt (<c>Ziel: source.Feld</c>, <c>Ziel: new(source.Feld)</c>, <c>Ziel: source.Feld.Wert</c>) — so schreibt ihn der Editor aus der
     /// Verdrahtung.
-    /// <para>Eine ANTWORT-ÜBERSETZUNG nimmt statt eines Commands ein Event: die Antwort eines Aggregats auf den Command einer Übersetzung (ob das
-    /// <c>Decide</c> eines solchen Commands das Event ausgeben kann, prüft CQRS123 im Gesamtbild).</para>
+    /// <para>„WENN X, DANN Y“: nimmt sie ein Event, dann jedes dieses Typs, gleich, wer es ausgelöst hat — aus dem Log (Infrastructure.Uebersetzer). Dass es überhaupt jemand
+    /// ausgibt, prüft CQRS123 im Gesamtbild.</para>
     /// </summary>
     internal static class Uebersetzungsform
     {
         /// <summary>Die Regeln einer Übersetzung (Analyzer-Kennungen).</summary>
-        public const string Zuordnung = "CQRS119", Verlassen = "CQRS120", Nachricht = "CQRS121", Antwort = "CQRS123";
+        public const string Zuordnung = "CQRS119", Verlassen = "CQRS120", Nachricht = "CQRS121", NieAusgegeben = "CQRS123";
 
         /// <summary>Woher ein Parameter von <c>TTarget</c> kommt: aus einem Feld der Quelle mit gleichem bzw. anderem Namen, aus dem Standardwert, aus
         /// einem eigenen Ausdruck — leer: offen.</summary>
@@ -47,8 +48,10 @@ namespace Infrastructure.SourceGeneration
             public List<IPropertySymbol> Felder = new List<IPropertySymbol>();
             public List<Ziel> Ziele = new List<Ziel>();
             public List<(string Id, string Text, Location Ort)> Fehler = new List<(string, string, Location)>();
-            /// <summary>Eine Antwort-Übersetzung: <c>TSource</c> ist ein Event (die Antwort eines Aggregats), kein Command ohne Ziel.</summary>
-            public bool IstAntwort;
+            /// <summary><c>TSource</c> ist ein Event aus dem Log, kein Command ohne Ziel.</summary>
+            public bool IstEvent;
+            /// <summary>Der Konstruktor nimmt hinter dem Event seine <c>Herkunft</c>.</summary>
+            public bool MitHerkunft;
             /// <summary>
             /// <c>TSource</c> ist eine Meldung (<c>IMeldung</c>, docs/04 §4.7): was eine Funktion ohne Eingang ausgibt — die Übersetzung macht daraus einen
             /// Command, den ein Akteur des Tokens ihrer Instanz darf. Sie liegt wie jede Übersetzung in <c>&lt;Wurzel&gt;.Uebersetzungen</c>.
@@ -80,11 +83,11 @@ namespace Infrastructure.SourceGeneration
             var f = new Form { Typ = t, Ein = u.TypeArguments[0], Aus = u.TypeArguments[1] };
             var ein = f.Ein as INamedTypeSymbol;
             var aus = f.Aus as INamedTypeSymbol;
-            f.IstAntwort = ein != null && Funktionsform.Hat(ein, "Abstractions.IEvent") && !Funktionsform.Hat(ein, "Abstractions.ITransientEvent");
+            f.IstEvent = ein != null && Funktionsform.Hat(ein, "Abstractions.IEvent") && !Funktionsform.Hat(ein, "Abstractions.ITransientEvent");
             f.IstMeldung = ein != null && Funktionsform.IstMeldung(ein);
-            if (ein == null || !f.IstAntwort && !f.IstMeldung && !Funktionsform.IstCommandOhneZiel(ein))
+            if (ein == null || !f.IstEvent && !f.IstMeldung && !Funktionsform.IstCommandOhneZiel(ein))
                 f.Fehler.Add((Nachricht, $"die Übersetzung '{p.Name}' nimmt {f.Ein.ToDisplayString()} — sie nimmt einen Command ohne Ziel (die Ausgabe "
-                    + "eines Graphen oder die Nachricht eines Clients), die Antwort eines Aggregats (ein Event) auf den Command einer Übersetzung oder die "
+                    + "eines Graphen oder die Nachricht eines Clients), ein Event aus dem Log oder die "
                     + "Meldung einer Funktion ohne Eingang (IMeldung)", ort));
             if (aus == null || aus.TypeKind != TypeKind.Class || aus.IsAbstract || aus.IsGenericType && aus.TypeArguments.Any(a => a.TypeKind == TypeKind.TypeParameter)
                 || !Funktionsform.Hat(aus, "Abstractions.ICommand"))
@@ -100,10 +103,12 @@ namespace Infrastructure.SourceGeneration
 
             // Der Konstruktor der Übersetzung nimmt genau die Quelle (so ruft ihn der Generator mit der ankommenden Nachricht).
             var eigen = t.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && !IstKopie(c, t)).ToList();
-            var genau = eigen.FirstOrDefault(c => c.Parameters.Length == 1 && Gleich(c.Parameters[0].Type, ein!));
+            var genau = eigen.FirstOrDefault(c => c.Parameters.Length == 1 && Gleich(c.Parameters[0].Type, ein!))
+                ?? eigen.FirstOrDefault(c => f.IstEvent && c.Parameters.Length == 2 && Gleich(c.Parameters[0].Type, ein!) && c.Parameters[1].Type.ToDisplayString() == "Abstractions.Herkunft");
+            f.MitHerkunft = genau?.Parameters.Length == 2;
             if (genau == null)
             {
-                f.Fehler.Add((Zuordnung, $"'{p.Name}': der Konstruktor nimmt genau die Quelle — ({ein!.Name} source)"
+                f.Fehler.Add((Zuordnung, $"'{p.Name}': der Konstruktor nimmt genau die Quelle — ({ein!.Name} source{(f.IstEvent ? "[, Herkunft h]" : "")})"
                     + (eigen.Count == 0 ? "" : $", nicht ({string.Join(", ", eigen.OrderByDescending(c => c.Parameters.Length).First().Parameters.Select(x => x.Type.ToDisplayString() + " " + x.Name))})"),
                     (eigen.FirstOrDefault()?.Locations.FirstOrDefault()) ?? ort));
                 return f;

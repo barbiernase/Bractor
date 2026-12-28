@@ -25,8 +25,7 @@ namespace Infrastructure.SourceGeneration;
 /// <item>CQRS120 (GR-UEBERSETZUNG; Fehler) — ein Command eines Katalogs verlässt einen Graphen der Anwendung: jeder Fall wird übersetzt
 ///   (<c>Uebersetze&lt;TEin, TAus&gt;</c>) oder von einem Knoten genommen, so kennt die Domäne keine Funktionsnachricht (A3). Ein Graph, der als Schachtel
 ///   in einem anderen steht, gibt seine Ausgänge dem äußeren — dort wird geprüft.</item>
-/// <item>CQRS123 (GR-UEBERSETZUNG-ANTWORT; Fehler) — eine Antwort-Übersetzung nimmt ein Event, das kein <c>Decide</c> eines Commands ausgeben kann,
-///   den eine Übersetzung erzeugt: diese Antwort käme nie.</item>
+/// <item>CQRS123 (GR-UEBERSETZUNG-EVENT; Fehler) — eine Übersetzung nimmt ein Event, das kein <c>Decide</c> ausgibt: es käme nie.</item>
 /// <item>CQRS126 (GR-MELDUNG; Warnung) — eine Funktion ohne Eingang der Anwendung meldet etwas, das keine Übersetzung nimmt: eine Instanz von ihr gäbe es
 ///   nie hinein (welche Instanzen laufen, sagt die Umgebung — der Start prüft es je Instanz). Die Funktionen des Frameworks (Core) zählen nicht.</item>
 /// <item>CQRS124 (GR-FAEHIGKEIT; Fehler) — eine Funktion in einem Graphen der Anwendung nimmt eine Lese-Fähigkeit, die kein Store der Anwendung umsetzt
@@ -40,7 +39,7 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
 {
     public const string QueryId = "CQRS084", AusgangOffenId = "CQRS085", EingangOffenId = "CQRS086",
         AntwortOhneCommandId = "CQRS108", EmpfaengerId = "CQRS116", OhneGraphId = "CQRS117", VerlaesstId = Uebersetzungsform.Verlassen,
-        UebersetzteAntwortId = Uebersetzungsform.Antwort, FaehigkeitOhneStoreId = "CQRS124", MeldungOhneUebersetzungId = "CQRS126";
+        NieAusgegebenId = Uebersetzungsform.NieAusgegeben, FaehigkeitOhneStoreId = "CQRS124", MeldungOhneUebersetzungId = "CQRS126";
 
     private static DiagnosticDescriptor D(string id, string titel, string text, DiagnosticSeverity s) =>
         new(id, titel, text, "CQRS.Gesamtbild", s, isEnabledByDefault: true);
@@ -56,9 +55,8 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
         "Die Funktion '{0}' hört '{1}', aber keiner ihrer Commands kann es entscheiden ({2}) — eine Funktion liest nie das Log, ein Event erreicht sie nur "
         + "als Antwort auf einen eigenen Command; was sie aus einer Entscheidung braucht, sagt ihr das Aggregat als Folge (GR-ANTWORT)", DiagnosticSeverity.Error);
 
-    private static readonly DiagnosticDescriptor UebersetzteAntwort = D(UebersetzteAntwortId, "Antwort, die nie kommt",
-        "'{0}': die Antwort-Übersetzung nimmt {1}, aber kein Decide eines Commands, den eine Übersetzung erzeugt, gibt es aus ({2}) — eine "
-        + "Antwort-Übersetzung nimmt ein Event, mit dem ein Aggregat den Command einer Übersetzung beantwortet (GR-UEBERSETZUNG-ANTWORT)", DiagnosticSeverity.Error);
+    private static readonly DiagnosticDescriptor NieAusgegeben = D(NieAusgegebenId, "Event, das nie kommt",
+        "'{0}': die Übersetzung nimmt {1}, aber kein Decide gibt es aus (GR-UEBERSETZUNG-EVENT)", DiagnosticSeverity.Error);
 
     private static readonly DiagnosticDescriptor FaehigkeitOhneStore = D(FaehigkeitOhneStoreId, "Fähigkeit ohne Store",
         "'{0}': der Knoten '{1}' liest über {2}, aber kein Store der Anwendung setzt die Fähigkeit um — deklariert ein Katalog sie, setzt ein Store im "
@@ -80,7 +78,7 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
         + "(class …(…) : ITranslate<{1}, …>) in einen Command (GR-MELDUNG)", DiagnosticSeverity.Warning);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        ImmutableArray.Create(Query, AusgangOffen, EingangOffen, AntwortOhneCommand, UebersetzteAntwort, FaehigkeitOhneStore, Empfaenger, OhneGraph, Verlaesst,
+        ImmutableArray.Create(Query, AusgangOffen, EingangOffen, AntwortOhneCommand, NieAusgegeben, FaehigkeitOhneStore, Empfaenger, OhneGraph, Verlaesst,
             MeldungOhneUebersetzung);
 
     /// <summary>Die Rollen-Marker, deren Implementierung eine Assembly zur Domäne macht (wie die Projektlage des Extractors).</summary>
@@ -232,12 +230,10 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
         string V(ITypeSymbol t) => Funktionsform.Voll(t);
         bool Uebersetzt(ITypeSymbol t) => uebersetzungen.Any(u => V(u.Ein) == V(t));
 
-        // GR-UEBERSETZUNG-ANTWORT: eine Antwort-Übersetzung nimmt ein Event, das das Decide eines Commands ausgeben kann, den eine Übersetzung erzeugt.
-        var uebersetzt = uebersetzungen.Select(u => u.Aus).Where(x => IstT(x, iAggregatCommand)).Distinct<ITypeSymbol>(SymbolEqualityComparer.Default).ToList();
-        foreach (var u in uebersetzungen.Where(u => u.IstAntwort))
-            if (!uebersetzt.Any(b => entscheidet.TryGetValue(b, out var aus) && aus.Contains(u.Ein)))
-                ctx.ReportDiagnostic(Diagnostic.Create(UebersetzteAntwort, Location.None, u.Typ.Name, u.Ein.Name,
-                    uebersetzt.Count == 0 ? "keine Übersetzung erzeugt einen Command an ein Aggregat" : "die Commands der Übersetzungen: " + string.Join(", ", uebersetzt.Select(b => b.Name))));
+        // GR-UEBERSETZUNG-EVENT: eine Übersetzung, die ein Event nimmt, liest es aus dem Log — irgendein Decide muss es ausgeben, sonst käme es nie.
+        foreach (var u in uebersetzungen.Where(u => u.IstEvent))
+            if (!entscheidet.Values.Any(aus => aus.Contains(u.Ein)))
+                ctx.ReportDiagnostic(Diagnostic.Create(NieAusgegeben, Location.None, u.Typ.Name, u.Ein.Name));
 
         // Was läuft: ein Graph der Anwendung — und ein Graph aus einem Katalog, sobald die Domäne ihn anbindet: eine Übersetzung nimmt einen seiner
         //   Ausgänge oder gibt an seinen Kopf, oder ein Akteur gibt an seinen Kopf (welche Instanzen laufen, sagt erst die Umgebung).

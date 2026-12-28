@@ -25,6 +25,9 @@ namespace Infrastructure.SourceGeneration
         /// <summary>Das Cluster-Kind der Uhr (<c>Infrastructure.Uhr.UhrActor.KindName</c>) und das Event, das sie weckt.</summary>
         private const string UhrKind = "uhr", FristGesetzt = "Abstractions.FristGesetzt";
 
+        /// <summary>Das Cluster-Kind eines Übersetzers (<c>Infrastructure.Uebersetzer.UebersetzerActor.Kind</c>) — geprüft beim Start.</summary>
+        private const string UebersetzerKind = "uebersetzer-";
+
         public void Initialize(GeneratorInitializationContext context) { }
 
         public void Execute(GeneratorExecutionContext context)
@@ -43,6 +46,10 @@ namespace Infrastructure.SourceGeneration
                         eintraege.Add((e, Abstractions.Projektionsvertrag.Kind(t.Name), false));
                 }
             }
+
+            // Eine Übersetzung, die ein Event nimmt, liest es aus dem Log (Infrastructure.Uebersetzer): ihr Übersetzer hat eine Adresse.
+            foreach (var u in Vertragsassemblies.Typen(context.Compilation).Where(Uebersetzungsform.IstUebersetzung).Select(Uebersetzungsform.Lies))
+                if (u.IstEvent && u.Fehler.Count == 0) eintraege.Add(((INamedTypeSymbol)u.Ein, UebersetzerKind + u.Typ.Name, true));
 
             // Die Uhr: eine gesetzte Frist kann sofort fällig sein — sie wartet nicht auf ihren Takt.
             if (context.Compilation.GetTypeByMetadataName(FristGesetzt) is { } frist) eintraege.Add((frist, UhrKind, true));

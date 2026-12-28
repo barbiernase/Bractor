@@ -38,7 +38,7 @@ public class RechnerdienstTests
     private static Guid Element(string datei) => Kettenvertrag.Element(Ort, new Gefunden(datei));
 
     private static UebersetzungPlan U<TAus>(string name, Func<Gefunden, TAus> rechne) where TAus : notnull =>
-        new(name, typeof(Gefunden), typeof(TAus), x => rechne((Gefunden)x));
+        new(name, typeof(Gefunden), typeof(TAus), (x, _) => rechne((Gefunden)x));
 
     private static readonly UebersetzungPlan Buchen = U("Gefunden_Buche_1", g => new Buche(Konto, g.Datei));
     private static readonly UebersetzungPlan Lesen = U("Gefunden_LiesBild_1", g => new LiesBild(g.Datei, "/bilder/" + g.Datei, 1, DateTimeOffset.UnixEpoch));

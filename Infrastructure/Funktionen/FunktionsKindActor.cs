@@ -146,8 +146,7 @@ public sealed class FunktionsKindActor(
 
     /// <summary>
     /// Eine Übersetzung der Domäne inline (docs/04 §4.4): aus der Ausgabe <paramref name="x"/> genau eine Nachricht, Feld für Feld. Ein
-    /// Command an ein Aggregat geht sofort über den Emitter (Id aus Aufruf, Ort der Übersetzung und Stelle); jedes Event der Antwort, das eine Übersetzung
-    /// nimmt, rechnet sie gleich weiter (eine Antwort-Übersetzung; Kennung aus Aufruf, Ort, Stelle und Nummer, Ursache das Event). Ein Command ohne Ziel
+    /// Command an ein Aggregat geht sofort über den Emitter (Id aus Aufruf, Ort der Übersetzung und Stelle). Ein Command ohne Ziel
     /// geht an den Kopf der Instanz, die ihn nimmt. Die Spur nennt die Übersetzung als Wirker.
     /// </summary>
     private async Task UebersetzeAsync(KnotenAufruf a, UebersetzungPlan u, object x, int i, Guid kennung, string ursache, List<KnotenAusgabe> ausgaben,
@@ -155,16 +154,10 @@ public sealed class FunktionsKindActor(
     {
         var ort = traeger.Instanz + "/" + u.Name;
         using var spur = Spur.Von(ursache, WirkerId.FuerUebersetzung(u.Name));
-        switch (u.Rechne(x))
+        switch (u.Rechne(x, null))
         {
             case IAggregatCommand c:
-                var antwort = await SendeAsync(c, Kettenvertrag.Befehl(kennung, ort, i, c), a, ct);
-                for (var j = 0; j < antwort.Events.Count; j++)
-                {
-                    var (ev, version) = (antwort.Events[j].Event, antwort.Events[j].Version);
-                    foreach (var p in traeger.Uebersetzungen.Fuer(ev.GetType()))
-                        await UebersetzeAsync(a, p, ev, 0, Kettenvertrag.Antwort(kennung, ort, i, j), Spur.Ursache(c.Ziel, version), ausgaben, warten, ct);
-                }
+                await SendeAsync(c, Kettenvertrag.Befehl(kennung, ort, i, c), a, ct);   // was sein Aggregat daraufhin entscheidet, liest der Übersetzer aus dem Log
                 break;
             case ICommand weiter:
                 ZuFremdemKopf(a, weiter, Kettenvertrag.Ausgabe(kennung, ort, i), warten, ct);

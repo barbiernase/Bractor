@@ -57,7 +57,9 @@ public sealed class Uhrwerk(IFaelligkeiten verzeichnis, Func<IAggregatCommand, G
         // Spur: Ursache ist das Frist-Event, Wirker die Uhr; der Akteur der Kette, der die Frist setzte, reist mit (docs/konzept-akteure.md §5.1).
         using var spur = Spur.Von(Spur.Ursache(f.Stream, f.Version), WirkerId.Uhr);
         using var akteur = Akteure.AkteurHerkunft.Aus(f.Akteur);
-        var ausgang = await sende(befehl, BefehlsId(f.Stream, f.Version), f.Stream, ct);
+        var id = BefehlsId(f.Stream, f.Version);
+        if (Testlauf.Mitschrift.Aktuell is { } m && !m.Kennt(id)) m.Beende(m.Beginne(WirkerId.Uhr, null, [m.Event(f.Stream, f.Version)], null), null, null, [new Testlauf.Hinaus(befehl, CommandId: id)]);
+        var ausgang = await sende(befehl, id, f.Stream, ct);
         if (!ausgang.IstEntschieden()) return false;
         await verzeichnis.ErledigtAsync(f.Stream, f.Version, ct);
         return true;

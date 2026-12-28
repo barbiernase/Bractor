@@ -35,9 +35,9 @@ public class AnnahmeTests
     /// <summary>Der Webhook, wie der Generator ihn in die Tabelle der Bausteine schreibt (die Beispielanwendung kennt die Funktionen des Frameworks).</summary>
     private static FunktionsBaustein Webhook => A.Funktionen.Bausteine.Single(b => b.Name == "Webhook");
 
-    private static readonly UebersetzungPlan Buchen = new("Aufruf_Buche_1", typeof(Aufruf), typeof(Buche), x => new Buche(Konto, ((Aufruf)x).Inhalt));
+    private static readonly UebersetzungPlan Buchen = new("Aufruf_Buche_1", typeof(Aufruf), typeof(Buche), (x, _) => new Buche(Konto, ((Aufruf)x).Inhalt));
     private static readonly UebersetzungPlan Lesen = new("Aufruf_LiesBild_1", typeof(Aufruf), typeof(LiesBild),
-        x => new LiesBild(((Aufruf)x).Kennung, ((Aufruf)x).Inhalt, 1, DateTimeOffset.UnixEpoch));
+        (x, _) => new LiesBild(((Aufruf)x).Kennung, ((Aufruf)x).Inhalt, 1, DateTimeOffset.UnixEpoch));
 
     private static AkteurRechte Lieferant => new(Akteur, typeof(object), new HashSet<Type> { typeof(Buche), typeof(LiesBild) }, new HashSet<Type>(),
         new HashSet<Type>(), new HashSet<Type>());

@@ -39,7 +39,7 @@ public sealed class Hineingabe(FunktionsInstanz plan, Abgabe abgabe, ILogger? lo
         for (var i = 0; i < uebersetzungen.Length; i++)
         {
             var u = uebersetzungen[i];
-            (ICommand Command, Guid Id) ab = u.Rechne(meldung) switch
+            (ICommand Command, Guid Id) ab = u.Rechne(meldung, null) switch
             {
                 IAggregatCommand c => (c, Kettenvertrag.Befehl(kennung, plan.Ort, i, c)),
                 ICommand ohneZiel => (ohneZiel, Herkunft.Ableite($"eingang:{plan.Ort}:{kennung:N}:{i}")),

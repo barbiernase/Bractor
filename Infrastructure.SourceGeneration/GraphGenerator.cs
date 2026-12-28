@@ -86,7 +86,7 @@ namespace Infrastructure.SourceGeneration
             foreach (var u in uebersetzungen)
             {
                 sb.AppendLine($"            new UebersetzungPlan({S(u.Typ.Name)}, typeof({T(u.Ein)}), typeof({T(u.Aus)}),");
-                sb.AppendLine($"                x => new {T(u.Typ)}(({T(u.Ein)})x).Translate()),");
+                sb.AppendLine($"                (x, h) => new {T(u.Typ)}(({T(u.Ein)})x{(u.MitHerkunft ? ", h!" : "")}).Translate()),");
             }
             sb.AppendLine("        };");
             sb.AppendLine("    }");

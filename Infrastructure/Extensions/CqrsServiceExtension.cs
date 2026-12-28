@@ -119,6 +119,8 @@ public static class CqrsServiceExtensions
 
         // 11. Die Uhr: fällige Fristen der Aggregate als Commands.
         Infrastructure.Uhr.UhrExtensions.AddUhr(services);
+        // 12. „Wenn X, dann Y“: Übersetzungen, die ein Event nehmen, lesen es aus dem Log.
+        Infrastructure.Uebersetzer.UebersetzerExtensions.AddUebersetzer(services);
         Infrastructure.Eingaenge.EingangsExtensions.AddEingaenge(services);
         
         return services;

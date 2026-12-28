@@ -91,7 +91,7 @@ public class FunktionsLaufzeitTests
 
     /// <summary>Eine Übersetzung der Domäne wie der Generator sie erzeugt: <typeparamref name="TEin"/> → genau eine Nachricht (wohin, sagt der Typ).</summary>
     private static UebersetzungPlan U<TEin, TAus>(string name, Func<TEin, TAus> rechne) where TEin : notnull where TAus : notnull =>
-        new(name, typeof(TEin), typeof(TAus), x => rechne((TEin)x));
+        new(name, typeof(TEin), typeof(TAus), (x, _) => rechne((TEin)x));
 
     private static readonly FunktionsZustandsform ZaehlerForm = new(typeof(Zaehler), () => new Zaehler(), o => BitConverter.GetBytes(((Zaehler)o).N),
         (o, b) => ((Zaehler)o).N = BitConverter.ToInt32(b), _ => { });
@@ -236,7 +236,7 @@ public class FunktionsLaufzeitTests
     /// <summary>Die Kennung des Aufrufs, den <paramref name="von"/> mit seiner Ausgabe an <paramref name="stelle"/> bei <paramref name="ort"/> auslöst.</summary>
     private static Guid Danach(Guid von, string vonOrt, string ort, int stelle = 0, int auf = 0) => Kettenvertrag.Aufruf(Kettenvertrag.Weiter(von, vonOrt, stelle), ort, auf);
 
-    // ── Übersetzungen der Domäne (docs/04 §4.4): nach Typ, inline im Kind des Knotens; eine Antwort gleich nach dem Senden; am Kopf
+    // ── Übersetzungen der Domäne (docs/04 §4.4): nach Typ, inline im Kind des Knotens; am Kopf
     //    beim Annehmen (Verkettung.Ziele) ──────────
 
     [Fact]
@@ -267,19 +267,14 @@ public class FunktionsLaufzeitTests
     }
 
     [Fact]
-    public async Task Eine_Antwort_Uebersetzung_rechnet_gleich_nach_dem_Senden_mit_der_Antwort_als_Ursache()
+    public async Task Was_ein_Aggregat_auf_den_uebersetzten_Command_antwortet_uebersetzt_nicht_die_Kette_sondern_der_Uebersetzer_aus_dem_Log()
     {
         await using var w = new Welt();
         w.Antwort = c => c is Buche { Wert: > 0 } b ? [new Antwortereignis(new Gebucht(b.Wert), 5)] : Array.Empty<Antwortereignis>();
         w.Instanz("G", [U<X, Buche>("Ergebnis", x => new Buche(Konto, x.Wert)), U<Gebucht, Buche>("Gegenbuchung", g => new Buche(Konto, -g.Wert))],
             new K("A", Einzeln(a => new X(((Start)a[0]!).Wert))).Op<Start>(typeof(X)));
-
-        var eingang = Eingang("G", new Start(3));
-        (await Fertig(w, eingang)).Should().Be(Quittungsart.Fertig);
-        var a = AmKopf(eingang.Kennung, "G/A");
-        var antwort = Kettenvertrag.Antwort(a, "G/Ergebnis", 0, 0);
-        w.Gesendet.Should().Equal((new Buche(Konto, 3), Kettenvertrag.Befehl(a, "G/Ergebnis", 0, new Buche(Konto, 3))),
-            (new Buche(Konto, -3), Kettenvertrag.Befehl(antwort, "G/Gegenbuchung", 0, new Buche(Konto, -3))));
+        (await Fertig(w, Eingang("G", new Start(3)))).Should().Be(Quittungsart.Fertig);
+        w.Gesendet.Should().ContainSingle("sonst wirkte die Gegenbuchung doppelt: in der Kette und aus dem Log");
     }
 
     [Fact]
