@@ -35,6 +35,8 @@
       <Compile Include="../Infrastructure.SourceGeneration/Funktionsform.cs" Link="Vertrag/Funktionsform.cs" />
       <Compile Include="../Infrastructure.SourceGeneration/Clientvertragslesart.cs" Link="Vertrag/Clientvertragslesart.cs" />
       <Compile Include="../Infrastructure.SourceGeneration/Graphform.cs" Link="Vertrag/Graphform.cs" />
+      <Compile Include="../Infrastructure.SourceGeneration/Signaturform.cs" Link="Vertrag/Signaturform.cs" />
+      <Compile Include="../Infrastructure.SourceGeneration/Laufform.cs" Link="Vertrag/Laufform.cs" />
       <Compile Include="../Infrastructure.SourceGeneration/Uebersetzungsform.cs" Link="Vertrag/Uebersetzungsform.cs" />
       <Compile Include="../Infrastructure.SourceGeneration/Nachrichtenform.cs" Link="Vertrag/Nachrichtenform.cs" />
       <!-- Die EINE Lesart von Projektion und Reader (docs/10 §10.3) — dieselbe wie Generatoren und Analyzer. Ihre Namen (Projektionsvertrag) kommen aus

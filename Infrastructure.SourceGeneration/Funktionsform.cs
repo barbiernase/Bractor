@@ -118,10 +118,13 @@ namespace Infrastructure.SourceGeneration
         /// </summary>
         public static bool IstFunktion(INamedTypeSymbol t)
         {
-            if (Name(t) == IFunktion || !Hat(t, IFunktion)) return false;
+            if (Name(t) == IFunktion || !Hat(t, IFunktion) || Signaturform.IstSignatur(t)) return false;   // mit Signatur (Fuehre): Signaturform
             if (t.TypeKind == TypeKind.Interface) return t.Interfaces.Any(i => Name(i) == IFunktion);
             return t.TypeKind == TypeKind.Class && !t.IsAbstract && !t.AllInterfaces.Any(i => Name(i) != IFunktion && Hat(i, IFunktion));
         }
+
+        /// <summary>Eine Funktion, die das Framework über ihren Konstruktor baut: mit Nachrichten (<see cref="IstFunktion"/>) oder mit Signatur.</summary>
+        public static bool IstGebaut(INamedTypeSymbol t) => IstFunktion(t) || Signaturform.IstSignatur(t);
 
         /// <summary>
         /// Ist <paramref name="t"/> eine FUNKTION OHNE EINGANG (docs/04 §4.7)? Eine Funktion mit einem <c>Auf</c>, das nur einen Abbruch nimmt, oder eine
@@ -168,7 +171,7 @@ namespace Infrastructure.SourceGeneration
             var alle = typen.ToList();
             var klassen = alle.Where(k => k.TypeKind == TypeKind.Class && !k.IsAbstract).ToList();
             var m = new Technikmenge();
-            var offen = new Queue<INamedTypeSymbol>(klassen.Where(IstFunktion));
+            var offen = new Queue<INamedTypeSymbol>(klassen.Where(IstGebaut));
             var besucht = new HashSet<string>();
             while (offen.Count > 0)
             {

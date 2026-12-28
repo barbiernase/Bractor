@@ -117,7 +117,7 @@ namespace Infrastructure.SourceGeneration
 
         /// <summary>Ist <paramref name="t"/> ein Graph — ein konkreter Record mit <c>IGraph</c>?</summary>
         public static bool IstGraph(INamedTypeSymbol t) =>
-            t.TypeKind == TypeKind.Class && !t.IsAbstract && Funktionsform.Name(t) != IGraph && Funktionsform.Hat(t, IGraph);
+            t.TypeKind == TypeKind.Class && !t.IsAbstract && Funktionsform.Name(t) != IGraph && Funktionsform.Hat(t, IGraph) && !Laufform.IstLauf(t);   // mit Kopf (IGraph<TKopf>): Laufform
 
         private static string V(ITypeSymbol t) => Funktionsform.Voll(t);
 

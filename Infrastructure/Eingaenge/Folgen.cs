@@ -53,9 +53,18 @@ public static class Folgenbeilagen
         return plan.Ziele(command).Select(z =>
         {
             var (typ, daten) = Nachrichtenform.Schreibe(z.Nachricht);
-            return (new EingangOffen(Eingangsvertrag.Eingang(commandId, z.Instanz), z.Instanz, typ, daten, version, ImAuftrag.IstAkteur(akteur) ? akteur : null,
+            var kennung = Eingangsvertrag.Eingang(commandId, z.Instanz);
+            if (Testlauf.Mitschrift.Aktuell is { } m) SchreibeMit(m, command, commandId, akteur, z.Ueber, z.Nachricht, kennung);
+            return (new EingangOffen(kennung, z.Instanz, typ, daten, version, ImAuftrag.IstAkteur(akteur) ? akteur : null,
                 korrelation), z.Nachricht);
         }).ToList();
+    }
+
+    private static void SchreibeMit(Testlauf.Mitschrift m, ICommand command, Guid commandId, string? akteur, Infrastructure.Funktionen.UebersetzungPlan? ueber, object nachricht, Guid kennung)
+    {
+        var nr = m.VonDraussen(commandId, command, akteur);
+        if (ueber is null) m.Gleich(kennung, nr);
+        else if (!m.Kennt(kennung)) m.Beende(m.Beginne(WirkerId.FuerUebersetzung(ueber.Name), null, [nr], null), null, null, [new Testlauf.Hinaus(nachricht, CommandId: kennung)]);
     }
 
     /// <summary>

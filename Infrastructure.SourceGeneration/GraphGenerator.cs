@@ -2,6 +2,7 @@
 // Dateiname: GraphGenerator.cs
 
 using Microsoft.CodeAnalysis;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
@@ -71,7 +72,20 @@ namespace Infrastructure.SourceGeneration
                 sb.AppendLine($"                new Dictionary<Type, string[]> {{ {string.Join(", ", koepfe)} }},");
                 sb.AppendLine($"                {Typen(g.Ausgaenge.Select(x => (ITypeSymbol)x.Typ))}),");
             }
+            // Graphen aus Funktionen mit Signatur (docs/04 §4.4b): für die Kette ein Schritt, darin der Plan des Laufs.
+            var laeufe = Vertragsassemblies.Typen(c).Where(Laufform.IstLauf).OrderBy(t => t.Name, System.StringComparer.Ordinal).Select(Laufform.Lies).Where(l => l.Fehler.Count == 0).ToList();
+            foreach (var l in laeufe)
+            {
+                sb.AppendLine($"            new GraphPlan({S(l.Typ.Name)}, typeof({T(l.Typ)}), new KnotenPlan[] {{ new KnotenPlan(GraphPlan.LaufSchritt, {S(l.Typ.Name)}, new[] {{ new OperationPlan(0, typeof({T(l.Kopf!)}), new Type[0], new WegPlan[0]) }}),");
+                sb.AppendLine($"                {string.Join(" ", Pfade(l, "").Select(x => $"new KnotenPlan({S(x.Pfad)}, {S(x.Funktion)}, new OperationPlan[0]),"))} }},");
+                sb.AppendLine($"                new Dictionary<Type, string[]> {{ [typeof({T(l.Kopf!)})] = new[] {{ GraphPlan.LaufSchritt }} }}, {Typen(l.Ausgaenge.Select(x => x.Typ))}) {{ Lauf = Laeufe.{l.Typ.Name}() }},");
+            }
             sb.AppendLine("        };");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            sb.AppendLine("    internal static class Laeufe");
+            sb.AppendLine("    {");
+            foreach (var l in laeufe) Laufplan(sb, l, T, S);
             sb.AppendLine("    }");
             sb.AppendLine();
             // Die ÜBERSETZUNGEN der Anwendung (docs/04 §4.4): je Klasse mit ITranslate<TSource, TTarget> ihr Aufruf — der Konstruktor mit den Feldern der
@@ -85,6 +99,12 @@ namespace Infrastructure.SourceGeneration
             sb.AppendLine("        {");
             foreach (var u in uebersetzungen)
             {
+                if (u.Graph is { } graph)
+                {
+                    sb.AppendLine($"            new UebersetzungPlan({S(u.Typ.Name)}, typeof({T(u.Ein)}), typeof({T(u.Aus)}), (x, h) => throw new InvalidOperationException()) {{ Ort = ({S(graph.Name)}, {S(u.Knoten!)}),");
+                    sb.AppendLine($"                AmKnoten = (x, k, h) => new {T(u.Typ)}(({T(u.Ein)})x{(u.MitKopf ? $", ({T(Laufform.Kopf(graph)!)})k" : "")}{(u.MitHerkunft ? ", h" : "")}).Translate() }},");
+                    continue;
+                }
                 sb.AppendLine($"            new UebersetzungPlan({S(u.Typ.Name)}, typeof({T(u.Ein)}), typeof({T(u.Aus)}),");
                 sb.AppendLine($"                (x, h) => new {T(u.Typ)}(({T(u.Ein)})x{(u.MitHerkunft ? ", h!" : "")}).Translate()),");
             }
@@ -99,6 +119,36 @@ namespace Infrastructure.SourceGeneration
             sb.AppendLine("    }");
             sb.AppendLine("}");
             context.AddSource("GeneratedGraphen.g.cs", sb.ToString());
+        }
+
+        private static IEnumerable<(string Pfad, string Funktion)> Pfade(Laufform.Form l, string pfad) =>
+            l.Knoten.SelectMany(k => k.Teil is { } t ? Pfade(t, pfad + k.Name + ".") : new[] { (pfad + k.Name, k.Typ.Name) });
+
+        /// <summary>Je Graph eine Methode, die seinen <c>LaufPlan</c> baut. Das Umfüllen der Werte steht hier als gewöhnliches C#: Der Compiler prüft es.</summary>
+        private static void Laufplan(StringBuilder sb, Laufform.Form l, System.Func<ITypeSymbol, string> T, System.Func<string, string> S)
+        {
+            var fq = SymbolDisplayFormat.FullyQualifiedFormat;
+            sb.AppendLine($"        internal static LaufPlan {l.Typ.Name}() => new({S(l.Typ.Name)}, typeof({T(l.Kopf!)}), new LaufKnoten[]");
+            sb.AppendLine("        {");
+            foreach (var k in l.Knoten)
+            {
+                var nimmt = k.Nimmt.Where(z => !z.Standard).ToList();
+                string Zufluss(Laufform.Zufluss z) => z.Umgebung ? $"new({S(z.Parameter.Name)}, Umgebung: static s => {TechnikGenerator.Lies(z.Parameter, fq, z.Parameter.Name)})"
+                    : $"new({S(z.Parameter.Name)}, {(z.Knoten is null ? "null, null" : $"{S(z.Knoten)}, typeof({T(z.Von!)})")}, static o => {{ var x = ({T(z.Von ?? l.Kopf!)})o; return {z.Ausdruck}; }})";
+                string Wert(IParameterSymbol p) => $"({T(p.Type)})w[{nimmt.FindIndex(z => z.Parameter.Name == p.Name)}]!";
+                sb.AppendLine($"            new({S(k.Name)}, {S(k.Typ.Name)}, new LaufZufluss[] {{ {string.Join(", ", nimmt.Select(Zufluss))} }},");
+                if (k.Teil is { } teil)
+                    sb.AppendLine($"                Teil: {teil.Typ.Name}(), TeilKopf: static w => new {T(teil.Kopf!)}({string.Join(", ", nimmt.Select(z => z.Parameter.Name + ": " + Wert(z.Parameter)))})),");
+                else
+                {
+                    var f = k.Funktion!;
+                    var args = string.Join(", ", f.Parameter.Where(p => p.Art != "w" || nimmt.Any(z => z.Parameter.Name == p.P.Name)).Select(p => p.P.Name + ": " + (p.Art == "w" ? Wert(p.P) : p.Art)));
+                    var art = f.Strom ? (f.StromAsync ? "StromAsync" : "Strom") : f.Task ? "EinzelnAsync" : "Einzeln";
+                    sb.AppendLine($"                typeof({T(k.Typ)}), static sp => new {T(k.Typ)}({Ctorbindung.Argumente(Ctorbindung.Konstruktor(k.Typ), fq)}),");
+                    sb.AppendLine($"                static (f, w, h, ct) => Ausgaben.{art}((({T(k.Typ)})f).{Signaturform.Methode}({args}), y => (object?)y{(f.Wahl ? ".Value" : "")}{(f.Strom ? ", ct" : "")})),");
+                }
+            }
+            sb.AppendLine($"        }}, new (string, Type)[] {{ {string.Join(", ", l.Ausgaenge.Select(a => $"({S(a.Knoten)}, typeof({T(a.Typ)}))"))} }});");
         }
     }
 }

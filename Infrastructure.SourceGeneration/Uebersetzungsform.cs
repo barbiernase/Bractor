@@ -52,6 +52,11 @@ namespace Infrastructure.SourceGeneration
             public bool IstEvent;
             /// <summary>Der Konstruktor nimmt hinter dem Event seine <c>Herkunft</c>.</summary>
             public bool MitHerkunft;
+            /// <summary><c>[Von&lt;TGraph&gt;(nameof(…))]</c> an der Quelle: der Wert dieses Knotens (docs/04 §4.4b); null = nach dem Typ.</summary>
+            public INamedTypeSymbol? Graph;
+            public string? Knoten;
+            /// <summary>Der Konstruktor nimmt hinter dem Wert den Kopf des Laufs.</summary>
+            public bool MitKopf;
             /// <summary>
             /// <c>TSource</c> ist eine Meldung (<c>IMeldung</c>, docs/04 §4.7): was eine Funktion ohne Eingang ausgibt — die Übersetzung macht daraus einen
             /// Command, den ein Akteur des Tokens ihrer Instanz darf. Sie liegt wie jede Übersetzung in <c>&lt;Wurzel&gt;.Uebersetzungen</c>.
@@ -83,6 +88,8 @@ namespace Infrastructure.SourceGeneration
             var f = new Form { Typ = t, Ein = u.TypeArguments[0], Aus = u.TypeArguments[1] };
             var ein = f.Ein as INamedTypeSymbol;
             var aus = f.Aus as INamedTypeSymbol;
+            var genauer = t.InstanceConstructors.SelectMany(c => c.Parameters.Take(1)).SelectMany(x => x.GetAttributes()).FirstOrDefault(a => a.AttributeClass is { Name: "VonAttribute", Arity: 1 });
+            if (genauer != null) { LiesAmKnoten(f, genauer, ort); return f; }
             f.IstEvent = ein != null && Funktionsform.Hat(ein, "Abstractions.IEvent") && !Funktionsform.Hat(ein, "Abstractions.ITransientEvent");
             f.IstMeldung = ein != null && Funktionsform.IstMeldung(ein);
             if (ein == null || !f.IstEvent && !f.IstMeldung && !Funktionsform.IstCommandOhneZiel(ein))
@@ -134,6 +141,28 @@ namespace Infrastructure.SourceGeneration
                 else if (par.HasExplicitDefaultValue) z.Regel = AusStandard;
             }
             return f;
+        }
+
+        /// <summary>
+        /// Eine Übersetzung an EINEM Knoten eines Graphen mit Signaturen: <c>X([Von&lt;TGraph&gt;(nameof(TGraph.Knoten))] TSource source[, TKopf kopf][, Herkunft h])</c>. Ihr Ziel ist ein Command; das ist der
+        /// einzige Weg, auf dem ein Wert aus einem Graphen in die Domäne kommt.
+        /// </summary>
+        private static void LiesAmKnoten(Form f, AttributeData a, Location ort)
+        {
+            f.Graph = a.AttributeClass!.TypeArguments[0] as INamedTypeSymbol;
+            f.Knoten = a.ConstructorArguments.FirstOrDefault().Value as string;
+            var n = f.Typ.Name;
+            if (f.Graph is null || !Laufform.IstLauf(f.Graph)) { f.Fehler.Add((Zuordnung, $"'{n}': {f.Graph?.Name} ist kein Graph mit Kopf (IGraph<TKopf>)", ort)); return; }
+            var lauf = Laufform.Lies(f.Graph);
+            var k = lauf.Knoten.FirstOrDefault(x => x.Name == f.Knoten);
+            if (k is null) { f.Fehler.Add((Zuordnung, $"'{n}': {f.Graph.Name} hat keinen Knoten {f.Knoten}", ort)); return; }
+            if (!k.Gibt.Any(g => Gleich(g, f.Ein))) f.Fehler.Add((Zuordnung, $"'{n}': {f.Graph.Name}.{f.Knoten} gibt kein {f.Ein.Name} aus ({Namen(k.Gibt.Select(g => g.Name))})", ort));
+            if (f.Aus is not INamedTypeSymbol aus || !Funktionsform.Hat(aus, "Abstractions.ICommand")) f.Fehler.Add((Nachricht, $"die Übersetzung '{n}' erzeugt {f.Aus.ToDisplayString()} — aus einem Graphen wird ein Command der Domäne", ort));
+            var ps = f.Typ.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).OrderByDescending(c => c.Parameters.Length).First().Parameters;
+            var rest = ps.Skip(1).Select(p => p.Type).ToList();
+            if (rest.Count > 0 && Gleich(rest[0], lauf.Kopf!)) { f.MitKopf = true; rest.RemoveAt(0); }
+            if (rest.Count > 0 && rest[0].ToDisplayString() == "Abstractions.Herkunft") { f.MitHerkunft = true; rest.RemoveAt(0); }
+            if (rest.Count > 0 || !Gleich(ps[0].Type, f.Ein)) f.Fehler.Add((Zuordnung, $"'{n}': der Konstruktor nimmt den Wert, dahinter wahlweise den Kopf {lauf.Kopf!.Name} und die Herkunft", ort));
         }
 
         /// <summary>

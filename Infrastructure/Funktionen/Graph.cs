@@ -36,7 +36,12 @@ public sealed record KnotenPlan(string Name, string Funktion, IReadOnlyList<Oper
 /// sie nimmt und erzeugt, die Rechnung (Feld für Feld, ohne Logik). Sie hängt an keinem Graphen — wohin sie gehört, sagt der Typ, den sie nimmt
 /// (<see cref="Uebersetzungen"/>, docs/04 §4.4).
 /// </summary>
-public sealed record UebersetzungPlan(string Name, Type Ein, Type Aus, Func<object, Herkunft?, object> Rechne);
+public sealed record UebersetzungPlan(string Name, Type Ein, Type Aus, Func<object, Herkunft?, object> Rechne)
+{
+    /// <summary>Sie nimmt den Wert genau EINES Knotens eines Graphen mit Signaturen (docs/04 §4.4b): Graph, Knoten und ihre Rechnung aus Wert, Kopf des Laufs und Herkunft. Dann gilt sie nie nach dem Typ.</summary>
+    public (string Graph, string Knoten)? Ort { get; init; }
+    public Func<object, object, Herkunft, object>? AmKnoten { get; init; }
+}
 
 /// <summary>
 /// Die Übersetzungen der Anwendung nach dem Typ, den sie nehmen (Invariante 3: Routing über Typen). Eine Ausgabe eines Knotens, ein Event als Antwort auf
@@ -45,12 +50,15 @@ public sealed record UebersetzungPlan(string Name, Type Ein, Type Aus, Func<obje
 public sealed class Uebersetzungen(IReadOnlyList<UebersetzungPlan> alle)
 {
     private static readonly UebersetzungPlan[] Keine = [];
-    private readonly IReadOnlyDictionary<Type, UebersetzungPlan[]> _nachTyp = alle.GroupBy(u => u.Ein).ToDictionary(g => g.Key, g => g.ToArray());
+    private readonly IReadOnlyDictionary<Type, UebersetzungPlan[]> _nachTyp = alle.Where(u => u.Ort is null).GroupBy(u => u.Ein).ToDictionary(g => g.Key, g => g.ToArray());
 
     public IReadOnlyList<UebersetzungPlan> Alle { get; } = alle;
 
     /// <summary>Die Übersetzungen, die eine Nachricht dieses Typs nehmen (leer: keine).</summary>
     public UebersetzungPlan[] Fuer(Type typ) => _nachTyp.TryGetValue(typ, out var u) ? u : Keine;
+
+    /// <summary>Die Übersetzungen an diesem Knoten, die einen Wert dieses Typs nehmen.</summary>
+    public IEnumerable<UebersetzungPlan> AmKnoten(string graph, string knoten, Type typ) => Alle.Where(u => u.Ort == (graph, knoten) && u.Ein == typ);
 
     /// <summary>Ohne Übersetzungen (Prüfstände, Anwendungen ohne Kataloge).</summary>
     public static readonly Uebersetzungen Leer = new([]);
@@ -63,6 +71,10 @@ public sealed class Uebersetzungen(IReadOnlyList<UebersetzungPlan> alle)
 public sealed record GraphPlan(string Name, Type Typ, IReadOnlyList<KnotenPlan> Knoten, IReadOnlyDictionary<Type, string[]> Koepfe,
     IReadOnlyList<Type> Ausgaenge)
 {
+    /// <summary>Ein Graph aus Funktionen mit Signatur (docs/04 §4.4b): Für die Kette ist er dieser eine Schritt; <see cref="Knoten"/> nennt daneben seine Funktionen, unter deren Pfad die Instanz ihre Werte hat.</summary>
+    public const string LaufSchritt = "lauf";
+    public LaufPlan? Lauf { get; init; }
+
     private IReadOnlyDictionary<(string, int, Type), WegPlan[]>? _wege;
     private IReadOnlyDictionary<string, IReadOnlySet<Type>>? _imGraphen;
 

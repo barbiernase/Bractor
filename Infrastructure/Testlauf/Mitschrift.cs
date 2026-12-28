@@ -12,7 +12,8 @@ namespace Infrastructure.Testlauf;
 // DIE MITSCHRIFT EINES TESTLAUFS: jede Nachricht und jeder Aufruf eines Blocks, vollständig und mit Stand, in der Datenbank des Laufs. Der Bractor-editor spielt sie ab wie
 // ein Debugger; das Backend hält nie an. Nur in Umgebungen der Art Sim mit `Umgebung:Mitschrift`. Anders als die Hinweise der Spur (SpurHinweise) geht hier nichts verloren.
 
-public enum Nachrichtenart { Command, Event, Hinweis, Frist }
+/// <summary><c>Wert</c>: was zwischen den Knoten eines Graphen fließt (docs/04 §4.4b).</summary>
+public enum Nachrichtenart { Command, Event, Hinweis, Frist, Wert }
 
 /// <summary><c>Offen</c> bleibt stehen, wenn der Prozess mitten im Block endete.</summary>
 public enum Ergebnis { Offen, Fertig, Doppelt, Fehler }
@@ -52,6 +53,13 @@ public sealed class Mitschrift
         return _commands.GetOrAdd(env.CommandId, nr);
     }
 
+    /// <summary>Die Nummer eines Commands ohne Ziel (am Kopf eines Graphen); kennt ihn keiner, kam er von draußen.</summary>
+    public long VonDraussen(Guid id, object command, string? akteur) =>
+        _commands.TryGetValue(id, out var nr) ? nr : _commands.GetOrAdd(id, Neu(command, null, string.IsNullOrEmpty(akteur) ? "unbekannt" : WirkerId.FuerAkteur(akteur), null, null));
+
+    /// <summary>Unter dieser Kennung reist dieselbe Nachricht weiter (der Eingang eines Graphen hat seine eigene).</summary>
+    public void Gleich(Guid id, long nr) => _commands.TryAdd(id, nr);
+
     /// <summary>Ging dieser Command schon einmal hinaus? Eine Wiederholung nach unbekanntem Ausgang ist kein neuer Schritt.</summary>
     public bool Kennt(Guid commandId) => _commands.ContainsKey(commandId);
 
@@ -68,15 +76,19 @@ public sealed class Mitschrift
         return nr;
     }
 
-    public void Beende(long schritt, Guid? strom, object? stand, IReadOnlyList<Hinaus> hinaus, Ergebnis ergebnis = Ergebnis.Fertig, string? fehler = null)
+    /// <returns>Die Nummern der Nachrichten, in der Reihenfolge von <paramref name="hinaus"/>.</returns>
+    public long[] Beende(long schritt, Guid? strom, object? stand, IReadOnlyList<Hinaus> hinaus, Ergebnis ergebnis = Ergebnis.Fertig, string? fehler = null)
     {
+        var nummern = new List<long>();
         foreach (var h in hinaus)
         {
             var nr = Neu(h.Nachricht, schritt, null, h.Version is null ? null : strom, h.Version);
+            nummern.Add(nr);
             if (h.Version is { } v && strom is { } s) _events[(s, v)] = nr;
             if (h.CommandId is { } id) (h.Nachricht is ITransientEvent ? _ablehnungen : _commands)[id] = nr;
         }
         _zeilen.Writer.TryWrite(new Ende(schritt, Json(stand), ergebnis, fehler));
+        return [.. nummern];
     }
 
     private long Neu(object nachricht, long? aus, string? von, Guid? strom, long? version)
@@ -87,7 +99,8 @@ public sealed class Mitschrift
             FristGesetzt f => ((object)f.Befehl, Nachrichtenart.Frist, (TimeSpan?)f.Nach),
             ITransientEvent => (nachricht, Nachrichtenart.Hinweis, null),
             IEvent => (nachricht, Nachrichtenart.Event, null),
-            _ => (nachricht, Nachrichtenart.Command, null),
+            IMessagePayload => (nachricht, Nachrichtenart.Command, null),
+            _ => (nachricht, Nachrichtenart.Wert, null),
         };
         _zeilen.Writer.TryWrite(new NeueNachricht(nr, art, inhalt.GetType().Name, Json(inhalt)!, aus, von, strom, version, nach));
         return nr;

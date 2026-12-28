@@ -72,7 +72,7 @@ public sealed class TechnikAnalyzer : DiagnosticAnalyzer
             : null;
         // Eine Funktion als Klasse ist ihre eigene Umsetzung; eine Technik-Umsetzung nimmt geschachtelt selbst Technik.
         var istImpl = t.TypeKind == TypeKind.Class && !t.IsAbstract
-            && (Funktionsform.IstFunktion(t) || technik.IstUmsetzung(t) || technikVon != null);
+            && (Funktionsform.IstGebaut(t) || technik.IstUmsetzung(t) || technikVon != null);
 
         // CQRS092: eine Umsetzung, die die generierte Bindung nicht bauen kann. Eine generische Funktion ist eine Blaupause: gebaut wird sie je
         //   Typargument eines Knotens (Entscheidung 4) — sie muss nur öffentlich sein.
@@ -117,7 +117,7 @@ public sealed class TechnikAnalyzer : DiagnosticAnalyzer
             var art = Ctorbindung.ArtVon(p.Type);
             if (art == Ctorbindung.Art.Fremd)
             {
-                var zusatz = p.Type is INamedTypeSymbol b && Funktionsform.IstFunktion(b)
+                var zusatz = p.Type is INamedTypeSymbol b && Funktionsform.IstGebaut(b)
                     ? $" — '{b.Name}' ist eine Funktion: sie ruft das Framework, nie ein Halter; was sie ausgibt, kommt als Eingang an"
                     : " — ein Typ außerhalb der Anwendung bekommt eine eigene Technik-Schnittstelle, deren Umsetzung ihn hält";
                 ctx.ReportDiagnostic(Diagnostic.Create(Ctor, p.Locations.FirstOrDefault() ?? t.Locations.FirstOrDefault(), t.Name, p.Name, p.Type.ToDisplayString(), zusatz));

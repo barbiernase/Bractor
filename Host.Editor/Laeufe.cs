@@ -55,8 +55,10 @@ public sealed partial class Laeufe(string ablage, Bau bau)
             await SchreibeUmgebungAsync(Path.Combine(ablage, lauf), lauf, bau.Akteure(stand).Keys, ct);
             await File.WriteAllTextAsync(Path.Combine(ablage, lauf, "stand"), stand, ct);
             if (umgebung is not null) await File.WriteAllTextAsync(Path.Combine(ablage, lauf, "umgebung"), umgebung, ct);
-            foreach (var (v, werte) in bau.Vorgangswerte(stand).GetValueOrDefault(umgebung ?? "") ?? [])
-                await File.WriteAllTextAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(ablage, lauf, "vorgaenge")).FullName, v + ".json"), werte.ToJsonString(new() { WriteIndented = true }), ct);
+            var w = bau.Laufwerte(stand, umgebung ?? "");
+            foreach (var (ordner, dateien) in new[] { ("vorgaenge", w.Vorgaenge), ("graphen", w.Graphen) })
+                foreach (var (name, inhalt) in dateien)
+                    await File.WriteAllTextAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(ablage, lauf, ordner)).FullName, name + ".json"), inhalt.ToJsonString(new() { WriteIndented = true }), ct);
             await StarteAsync(lauf, ct);
             return new { name = lauf, umgebung };
         }
@@ -185,7 +187,7 @@ public sealed partial class Laeufe(string ablage, Bau bau)
     /// <summary>Die Umgebung des Laufs: Art Sim (der Host legt die Datenbank selbst an, die Uhr lässt sich vorstellen), Mitschrift an, je Akteur ein Token.</summary>
     private static async Task SchreibeUmgebungAsync(string ordner, string lauf, IEnumerable<string> akteure, CancellationToken ct)
     {
-        Directory.CreateDirectory(Path.Combine(ordner, "graphen"));
+        Directory.CreateDirectory(ordner);
         var json = new JsonObject
         {
             ["Umgebung"] = new JsonObject { ["Name"] = lauf, ["Art"] = "Sim", ["Mitschrift"] = true },
@@ -197,11 +199,6 @@ public sealed partial class Laeufe(string ablage, Bau bau)
             ["Identitaeten"] = new JsonObject { ["Tokens"] = new JsonObject(akteure.Select(a => KeyValuePair.Create(Token(a), (JsonNode?)a))) },
         };
         await File.WriteAllTextAsync(Path.Combine(ordner, "umgebung.json"), json.ToJsonString(new() { WriteIndented = true }), ct);
-        var aus = Path.Combine(ordner, "aufbereitet");
-        await File.WriteAllTextAsync(Path.Combine(ordner, "graphen", "bildaufbereitung.json"), new JsonObject
-        {
-            ["Graph"] = "Bildaufbereitung", ["Verkleinern"] = new JsonObject { ["AusgabePfad"] = aus }, ["Kontrast"] = new JsonObject { ["AusgabePfad"] = aus },
-        }.ToJsonString(new() { WriteIndented = true }), ct);
     }
 
     private static async Task<List<string>> DatenbankenAsync(CancellationToken ct)

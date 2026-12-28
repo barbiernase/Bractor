@@ -27,7 +27,7 @@ public static class FunktionsLaufzeitWiring
             var logger = sp.GetService<ILoggerFactory>()?.CreateLogger("Funktionen");
             return new FunktionsWege(new Bote(sp.GetRequiredService<ActorSystem>().Cluster(), logger), sp.GetRequiredService<FunktionsOrte>(), logger);
         });
-        if (Anwendung.Funktionen.Bausteine.Count == 0) return services;
+        if (Anwendung.Funktionen.Bausteine.Count == 0 && Anwendung.Funktionen.Graphen.Count == 0) return services;
         services.TryAddSingleton<IEingangsZustellung>(sp => new WegeZustellung(sp.GetRequiredService<IFunktionsWege>()));
         services.TryAddSingleton<IZustandsAblage>(sp => new ZustandsAblage(sp.GetRequiredService<Marten.IDocumentStore>()));
         services.AddHostedService<FunktionsOrteTakt>();
@@ -128,6 +128,15 @@ public sealed class FunktionenStart(IServiceProvider dienste, ActorSystem system
                 var k0 = konfig;
                 var z0 = zustandsAblage;
                 knoten[k.Name] = () => Parent(t0, k0, z0);
+            }
+            if (instanz.Graph.Lauf is { } lauf)
+            {
+                foreach (var (pfad, k) in lauf.Funktionen()) foreach (var z in k.Nimmt.Where(z => z.Umgebung is not null)) LaufKindActor.Umgebungswert(instanz, pfad, z);   // fehlt einer, startet der Host nicht
+                var (i1, laufLogger) = (instanz, logs?.CreateLogger("Graph." + instanz.Graph.Name));
+                var ausgang = new Kettenausgang(wege, koepfe, async (cmd, id, korrelation, t) => await emitter.EmitMitAntwortAsync(cmd, id, korrelation, t), hinweise, FunktionsKindActor.StandardFrist);
+                // Wiederholt wird je Funktion im Lauf, nicht der Lauf im Ganzen.
+                knoten[GraphPlan.LaufSchritt] = () => new FunktionsParent(new FunktionsTraeger(i1.Graph.Name, null, null) { Instanz = i1.Name, Knoten = GraphPlan.LaufSchritt }, new FunktionsOrtKonfig(Wiederholungen: 0),
+                    () => new LaufKindActor(i1, dienste, koepfe.Uebersetzungen, ausgang, laufLogger), new KnotenWege(i1, GraphPlan.LaufSchritt), null, laufLogger);
             }
             var i0 = instanz;
             var knoten0 = knoten;

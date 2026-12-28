@@ -281,8 +281,8 @@ public class FunktionsLaufzeitTests
     public void Am_Kopf_uebersetzt_eine_Kopf_Uebersetzung_die_Nachricht_eines_Clients_in_den_Eingang_eines_Graphen()
     {
         var koepfe = new Verkettung(new Dictionary<Type, string[]> { [typeof(X)] = ["G"] }, new Uebersetzungen([U<Start, X>("Hinein", s => new X(s.Wert * 10))]));
-        koepfe.Ziele(new Start(4)).Should().Equal(("G", (object)new X(40)));
-        koepfe.Ziele(new X(1)).Should().Equal([("G", (object)new X(1))], "nimmt ein Graph sie am Kopf, wird nicht übersetzt");
+        koepfe.Ziele(new Start(4)).Select(z => (z.Instanz, z.Nachricht)).Should().Equal(("G", (object)new X(40)));
+        koepfe.Ziele(new X(1)).Select(z => (z.Instanz, z.Nachricht)).Should().Equal([("G", (object)new X(1))], "nimmt ein Graph sie am Kopf, wird nicht übersetzt");
         koepfe.Ziele(new Z(1)).Should().BeEmpty("keine Übersetzung, kein Kopf");
     }
 

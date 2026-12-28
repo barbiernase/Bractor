@@ -463,6 +463,27 @@ public sealed partial class Nachtraining(Nachtraining.Werte werte) : IVorgang
 - Braucht er `Werte` und die Umgebung nennt keine, läuft er dort nicht (Meldung beim Start).
 - **Offen:** Sein Ende ist noch kein Event, das Projektionen oder andere Vorgänge hören; laufende Vorgänge bei einem neuen Stand; Klärung bedienen.
 
+## 4.4b Graphen aus Funktionen mit Signatur
+
+Neben der Funktion, die eine Nachricht nimmt (`Auf`, §4.4), gibt es die mit **Signatur**: eine gewöhnliche Methode `Fuehre` mit benannten Werten. Zwischen den Knoten fließen dann Werte statt einer
+eigenen Nachricht je Schritt. Ein solcher Graph nennt seinen Kopf: `IGraph<TKopf>`.
+
+```csharp
+public sealed class Beschreiben : IFunktion { public Text Fuehre(Datei datei, int breite) => …; }
+public sealed record Bildtext([Kopf] Einlesen Lesen, [Von(nameof(Lesen))] [Ausgang<Text>] Beschreiben Text) : IGraph<LiesBild>;
+```
+
+- **Innen zählt, was drinsteht** (`Laufform`, CQRS133). Je Parameter, in dieser Reihenfolge: ausdrücklich (`[Nimmt("breite", Aus = nameof(Lesen), Feld = …)]`, `Kopf = …`, `Umgebung = true`) · eine Ausgabe
+  desselben Typs · eine Ausgabe mit allen nötigen Feldern, Feld für Feld, auch verschachtelt und je Element einer Liste · ein einzelnes Feld gleichen Namens. Quellen sind die Knoten in `[Von]` und der Kopf, der
+  jedem Knoten offensteht. Passt nichts oder mehreres, bricht der Build. Das Umfüllen schreibt der Generator als C#, der Compiler prüft es. Eine `Id<T>` passt nur auf sich selbst.
+- **Hinaus geht nur eine Übersetzung.** Eine Funktion nimmt und gibt Werte und Hinweise, nie einen Command oder ein Event der Domäne (CQRS132). In die Domäne kommt ein Wert allein über eine Übersetzung an seinem
+  Knoten: `X([Von<Bildtext>(nameof(Bildtext.Text))] Text source[, LiesBild kopf][, Herkunft h]) : ITranslate<Text, …>`. Sie gilt genau dort, nie nach dem Typ (CQRS119, CQRS121).
+- **Der Lauf** (`Infrastructure/Funktionen/Lauf.cs`, `LaufKindActor`): Für die Kette ist der ganze Graph ein Schritt. Ein Knoten rechnet, sobald alles da ist, nacheinander; aus einem Strom je Element einmal, hinter
+  „viele“ wird nicht zusammengeführt. Wirft eine Funktion, wird sie nach den `Wiederholungen` ihres Knotens erneut gerechnet, danach ist der Lauf gescheitert. Gesichert ist der Kopf: Nach einem Absturz rechnet der
+  ganze Lauf neu, mit denselben Kennungen, und jeder Command wirkt einmal. **Eine Datei schreiben oder einen Brief schicken kann eine Funktion dabei zweimal.**
+- Ein Graph mit erklärten Ausgängen (`[Ausgang<T>]`) steht als Knoten in einem anderen; seine Parameter sind die Felder seines Kopfs, seine Funktionen heißen in der Instanz `Knoten.Funktion`.
+- **Noch nicht:** Zustand (`IZustand<T>`) und Lese-Fähigkeiten an einem `Fuehre`, Zweige zugleich rechnen, eigene Funktionen ohne Eingang aus dem Modell.
+
 ## 4.5 Abläufe: Aggregat, Graph und Frist
 
 Ein Ablauf über mehrere Aggregate hat zwei Teile. Was **je Auslöser** gerechnet wird — Folge, Gabel, Wahl, je Element rechnen — ist ein Graph. Was

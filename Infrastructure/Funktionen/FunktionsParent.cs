@@ -18,7 +18,7 @@ namespace Infrastructure.Funktionen;
 public sealed class FunktionsParent(
     FunktionsTraeger traeger,
     FunktionsOrtKonfig konfig,
-    Func<FunktionsKindActor> neuesKind,
+    Func<RahmenActor> neuesKind,
     KnotenWege? wege = null,
     IZustandsAblage? ablage = null,
     ILogger? logger = null) : RahmenActor(logger)
@@ -134,7 +134,7 @@ public sealed class FunktionsParent(
         if (f.Fehler is not null)
         {
             logger?.LogWarning("[Funktionen] {Ort}: Aufruf {Kennung} gescheitert — {Fehler}", traeger.Ort, f.Kennung, f.Fehler);
-            Beende(context, o, new KnotenRueckmeldung(f.Kennung, Rueckmeldeart.Gescheitert, traeger.Knoten, f.Fehler));
+            Beende(context, o, new KnotenRueckmeldung(f.Kennung, Rueckmeldeart.Gescheitert, f.Knoten ?? traeger.Knoten, f.Fehler));
             Verteile(context);
             return;
         }

@@ -38,7 +38,7 @@ namespace Infrastructure.SourceGeneration
                 ? klassen.Where(k => Implementiert(k, g)).ToList()
                 : klassen.Where(k => SymbolEqualityComparer.Default.Equals(k, g)).ToList())).ToList();
             // Die Funktionen, mit und ohne Eingang (gebaut über dieselbe Aktivierung).
-            var funktionUm = klassen.Where(Funktionsform.IstFunktion).ToList();
+            var funktionUm = klassen.Where(Funktionsform.IstGebaut).ToList();
 
             // Was die Konstruktoren brauchen — und daraus die Konfig-Records (nur die, die eine Umsetzung wirklich nimmt).
             var nutzer = technikUm.SelectMany(x => x.Umsetzungen).Concat(funktionUm).Distinct(SymbolEqualityComparer.Default).Cast<INamedTypeSymbol>()
@@ -134,9 +134,9 @@ namespace Infrastructure.SourceGeneration
         private static string Feld(IParameterSymbol p) => p.Name.Length == 0 ? p.Name : char.ToUpperInvariant(p.Name[0]) + p.Name.Substring(1);
 
         /// <summary>Ein Feld lesen — fehlt es und hat der Parameter einen Default, gilt der.</summary>
-        private static string Lies(IParameterSymbol p, SymbolDisplayFormat fq)
+        internal static string Lies(IParameterSymbol p, SymbolDisplayFormat fq, string? feld = null)
         {
-            var n = Feld(p);
+            var n = feld ?? Feld(p);
             var t = p.Type;
             string lies;
             if (t.TypeKind == TypeKind.Enum) lies = $"KonfigLeser.Wahl<{t.ToDisplayString(fq)}>(s, \"{n}\")";

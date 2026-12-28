@@ -12,7 +12,8 @@ public sealed record KindRechne(KnotenAufruf Aufruf);
 /// Das Kind meldet den Aufruf fertig — mit seinen Ausgaben an Knoten des Graphen und dem Schnappschuss seiner Zustände — oder gescheitert
 /// (<paramref name="Fehler"/>) und ist wieder frei.
 /// </summary>
-public sealed record KindFertig(Guid Kennung, string? Fehler, PID Kind, IReadOnlyList<KnotenAusgabe> Ausgaben, byte[]? Zustand = null);
+/// <param name="Knoten">In einem Lauf: der Knoten, an dem er scheiterte.</param>
+public sealed record KindFertig(Guid Kennung, string? Fehler, PID Kind, IReadOnlyList<KnotenAusgabe> Ausgaben, byte[]? Zustand = null, string? Knoten = null);
 
 /// <summary>
 /// Ein KIND eines Knotens (docs/04 §4.4): eine Umsetzung seiner Funktion mit ihrer Aktivierung (Bereich, Technik, Zustand), ein Aufruf zugleich. Es rechnet das <c>Auf</c> und bringt jede Ausgabe hinaus — einen Command an ein
@@ -36,10 +37,10 @@ public sealed class FunktionsKindActor(
     /// <summary>So lange wartet ein Kind auf die Antwort eines fremden Kopfs, bevor es den Eingang erneut zustellt (derselbe, dieselbe Kennung).</summary>
     public static readonly TimeSpan StandardFrist = TimeSpan.FromSeconds(60);
 
-    /// <summary>So oft wird ein unbekannter Ausgang (Command ohne Antwort, fremder Kopf „später“) versucht, bevor der Aufruf scheitert.</summary>
-    public const int Versuche = 8;
+    /// <inheritdoc cref="Kettenausgang.Versuche"/>
+    public const int Versuche = Kettenausgang.Versuche;
 
-    private readonly TimeSpan _frist = frist ?? StandardFrist;
+    private readonly Kettenausgang _ausgang = new(wege, koepfe, sende, hinweise, frist ?? StandardFrist);
     private FunktionsAktivierung? _aktivierung;
 
     protected override async Task BeginneAsync(IContext context)
@@ -116,7 +117,7 @@ public sealed class FunktionsKindActor(
             {
                 case IAggregatCommand c:
                     // Commands an Aggregate der Reihe nach (ein Ziel sieht sie in der Reihenfolge der Funktion); die Antwort rechnet die Funktion gleich weiter.
-                    var antwort = await SendeAsync(c, Kettenvertrag.Befehl(kennung, traeger.Ort, i, c), a, ct);
+                    var antwort = await _ausgang.SendeAsync(traeger.Ort, c, Kettenvertrag.Befehl(kennung, traeger.Ort, i, c), a.Kontext, ct);
                     for (var j = 0; j < antwort.Events.Count; j++)
                     {
                         var (ev, version) = (antwort.Events[j].Event, antwort.Events[j].Version);
@@ -126,16 +127,14 @@ public sealed class FunktionsKindActor(
                     }
                     break;
                 case ITransientEvent h:
-                    // Nur an die Akteure draußen, die ihn hören (über die Verteiler); Funktionen hören keine Hinweise.
-                    hinweise?.Invoke(new HinweisZustellen(Kettenvertrag.Ausgabe(kennung, traeger.Ort, i), h, a.Kontext.Stream, a.Kontext.Version, a.Kontext.Zeit,
-                        a.Kontext.Korrelation, a.Kontext.Akteur, ursache));
+                    _ausgang.Hinweis(h, Kettenvertrag.Ausgabe(kennung, traeger.Ort, i), a.Kontext, ursache);
                     break;
                 case ICommand weiter when traeger.ImGraphen.Contains(weiter.GetType()):
                     // An einen Knoten desselben Graphen: erst mit dem Erfolg sichtbar (der Parent gibt ihn nach der Wegtabelle weiter).
                     ausgaben.Add(new KnotenAusgabe(ausgaben.Count, weiter));   // Stelle über den ganzen Aufruf (auch aus Antworten): Unterläufe, Ids
                     break;
                 case ICommand weiter:
-                    ZuFremdemKopf(a, weiter, Kettenvertrag.Ausgabe(kennung, traeger.Ort, i), warten, ct);
+                    _ausgang.ZuFremdemKopf(traeger.Ort, weiter, Kettenvertrag.Ausgabe(kennung, traeger.Ort, i), a.Kontext, warten, ct);
                     break;
                 default:
                     throw new InvalidOperationException($"{traeger.Name} gab {x.GetType().Name} aus — eine Funktion gibt Commands und Hinweise aus, "
@@ -157,60 +156,13 @@ public sealed class FunktionsKindActor(
         switch (u.Rechne(x, null))
         {
             case IAggregatCommand c:
-                await SendeAsync(c, Kettenvertrag.Befehl(kennung, ort, i, c), a, ct);   // was sein Aggregat daraufhin entscheidet, liest der Übersetzer aus dem Log
+                await _ausgang.SendeAsync(ort, c, Kettenvertrag.Befehl(kennung, ort, i, c), a.Kontext, ct);   // was sein Aggregat daraufhin entscheidet, liest der Übersetzer aus dem Log
                 break;
             case ICommand weiter:
-                ZuFremdemKopf(a, weiter, Kettenvertrag.Ausgabe(kennung, ort, i), warten, ct);
+                _ausgang.ZuFremdemKopf(ort, weiter, Kettenvertrag.Ausgabe(kennung, ort, i), a.Kontext, warten, ct);
                 break;
             case var y:
                 throw new InvalidOperationException($"{ort}: die Übersetzung gab {y.GetType().Name} aus — sie erzeugt einen Command.");
         }
     }
-
-    /// <summary>An den Kopf der Instanz, die ihn nimmt (Entscheidung 2: genau ein Empfänger); gewartet wird, bis ihre Kette fertig ist.</summary>
-    private void ZuFremdemKopf(KnotenAufruf a, ICommand weiter, Guid ausgabe, List<Task> warten, CancellationToken ct)
-    {
-        if (koepfe.Hoerer(weiter.GetType()) is { Count: > 0 } instanzen)
-            foreach (var instanz in instanzen)
-                warten.Add(ReicheWeiterAsync(Fremd(a, weiter, ausgabe, instanz, Eingangsart.Kette), ct));
-        else
-            throw new InvalidOperationException($"{traeger.Ort}: {weiter.GetType().Name} nimmt kein Knoten des Graphen und keine Instanz am Kopf "
-                + "(fehlt eine Instanz in der Umgebung?)");
-    }
-
-    /// <summary>Der Eingang einer Ausgabe am Kopf einer Instanz: Kennung aus Ausgabe und Instanz, die Herkunft der Kette reist mit.</summary>
-    private static EingangZustellen Fremd(KnotenAufruf a, object nachricht, Guid ausgabe, string instanz, Eingangsart art) =>
-        new(Eingangsvertrag.Eingang(ausgabe, instanz), instanz, nachricht, art, a.Kontext.Stream, a.Kontext.Version, a.Kontext.Zeit,
-            a.Kontext.Akteur, a.Kontext.Korrelation, a.Kontext.Ursache);
-
-    private async Task<Infrastructure.Emit.EmitAntwort> SendeAsync(IAggregatCommand c, Guid id, KnotenAufruf a, CancellationToken ct)
-    {
-        var korrelation = Guid.TryParse(a.Kontext.Korrelation, out var k) ? k : a.Kontext.Kopf;
-        for (var versuch = 1; ; versuch++)
-        {
-            var antwort = await sende(c, id, korrelation, ct);
-            if (antwort.Ausgang.IstEntschieden()) return antwort;
-            if (versuch >= Versuche)
-                throw new InvalidOperationException($"{traeger.Ort}: Command {c.GetType().Name} an {c.Ziel} bleibt nach {versuch} Versuchen unbekannt.");
-            await Task.Delay(Pause(versuch), ct);
-        }
-    }
-
-    private async Task ReicheWeiterAsync(EingangZustellen weiter, CancellationToken ct)
-    {
-        for (var versuch = 1; ; versuch++)
-        {
-            switch ((await wege.StelleZuAsync(weiter, _frist, ct))?.Ausgang)
-            {
-                case Quittungsart.Fertig: return;
-                case Quittungsart.Gescheitert:
-                    throw new InvalidOperationException($"{traeger.Ort}: der Kopf von {weiter.Instanz} ist an {weiter.Kennung} gescheitert.");
-            }
-            if (versuch >= Versuche)
-                throw new InvalidOperationException($"{traeger.Ort}: {weiter.Instanz} nimmt {weiter.Kennung} nach {versuch} Versuchen nicht an.");
-            await Task.Delay(Pause(versuch), ct);
-        }
-    }
-
-    internal static TimeSpan Pause(int versuch) => TimeSpan.FromMilliseconds(Math.Min(5_000, 100 * (1 << Math.Min(versuch, 6))));
 }

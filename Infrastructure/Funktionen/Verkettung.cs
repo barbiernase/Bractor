@@ -68,14 +68,14 @@ public sealed class Verkettung(IReadOnlyDictionary<Type, string[]> hoerer, Ueber
     /// Wohin die Nachricht eines Clients am Kopf geht: an die Instanzen, deren Graph sie am Kopf nimmt — sonst übersetzt (eine Kopf-Übersetzung der
     /// Domäne, docs/04 §4.4) an die Instanzen, deren Graph das Ergebnis nimmt. Je Ziel die Nachricht, die dort ankommt.
     /// </summary>
-    public IReadOnlyList<(string Instanz, object Nachricht)> Ziele(object nachricht)
+    public IReadOnlyList<(string Instanz, object Nachricht, UebersetzungPlan? Ueber)> Ziele(object nachricht)
     {
-        if (Hoerer(nachricht.GetType()) is { Count: > 0 } direkt) return direkt.Select(i => (i, nachricht)).ToList();
-        var ziele = new List<(string, object)>();
+        if (Hoerer(nachricht.GetType()) is { Count: > 0 } direkt) return direkt.Select(i => (i, nachricht, (UebersetzungPlan?)null)).ToList();
+        var ziele = new List<(string, object, UebersetzungPlan?)>();
         foreach (var u in Uebersetzungen.Fuer(nachricht.GetType()))
         {
             var y = u.Rechne(nachricht, null);
-            ziele.AddRange(Hoerer(y.GetType()).Select(i => (i, y)));
+            ziele.AddRange(Hoerer(y.GetType()).Select(i => (i, y, (UebersetzungPlan?)u)));
         }
         return ziele;
     }

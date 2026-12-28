@@ -176,6 +176,9 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
                     erzeugt.UnionWith(a.Ausgaben);
                     if (a.Command) genommen.UnionWith(a.Eingaenge);
                 }
+            // Mit Signatur (docs/04 §4.4b): ihre Ausgaben; der Kopf eines Laufs hat an ihm einen Empfänger.
+            if (Signaturform.IstSignatur(t)) erzeugt.UnionWith(Signaturform.Lies(t).Gibt);
+            if (t.TypeKind == TypeKind.Class && Laufform.Kopf(t) is { } laufKopf) genommen.Add(laufKopf);
             // Eine Übersetzung der Domäne nimmt TEin und erzeugt TAus.
             if (Uebersetzungsform.IstUebersetzung(t))
             {
@@ -234,7 +237,7 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
         //   auf den Command einer Übersetzung antwortet.
         var uebersetzungen = typen.Where(Uebersetzungsform.IstUebersetzung).Select(Uebersetzungsform.Lies).Where(u => u.Fehler.Count == 0).ToList();
         string V(ITypeSymbol t) => Funktionsform.Voll(t);
-        bool Uebersetzt(ITypeSymbol t) => uebersetzungen.Any(u => V(u.Ein) == V(t));
+        bool Uebersetzt(ITypeSymbol t) => uebersetzungen.Any(u => u.Graph is null && V(u.Ein) == V(t));
 
         // GR-UEBERSETZUNG-EVENT: eine Übersetzung, die ein Event nimmt, liest es aus dem Log — irgendein Decide muss es ausgeben, sonst käme es nie.
         foreach (var u in uebersetzungen.Where(u => u.IstEvent))
@@ -271,6 +274,7 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
         void Empfaengt(ITypeSymbol typ, string wer) => (koepfe.TryGetValue(N(typ), out var l) ? l : koepfe[N(typ)] = new List<string>()).Add(wer);
         foreach (var g in laufen)
             foreach (var (typ, _) in g.Koepfe) Empfaengt(typ, g.Typ.Name);
+        foreach (var l in typen.Where(Laufform.IstLauf)) Empfaengt(Laufform.Kopf(l)!, l.Name);
         var verlassen = new List<(ITypeSymbol Typ, string Von, bool AusGraph)>();
         foreach (var g in laufen)
             foreach (var (von, typ) in g.Ausgaenge.Where(a => Nachrichtenform.IstOhneZiel(a.Typ)))

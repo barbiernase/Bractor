@@ -30,8 +30,8 @@ public sealed partial class Bau(string solution, string ablage)
     private readonly SemaphoreSlim _einer = new(1);
 
     [GeneratedRegex(@"^\s*(.+?)\((\d+),(\d+)\): error (\w+): (.+?)(?: \[[^\]]*\])?$", RegexOptions.Multiline)] private static partial Regex Meldung();
-    [GeneratedRegex(@"(decide|apply|uebersetzung|vorgang)@([^@/\\]+)(?:@([^@/\\]+))?$")] private static partial Regex MarkeAmEnde();
-    [GeneratedRegex(@"^(Commands|Events|Queries|Responses|ValueObjects|Enums)\.cs$")] private static partial Regex Nachrichtendatei();
+    [GeneratedRegex(@"(decide|apply|uebersetzung|vorgang|funktion|umsetzung|graph)@([^@/\\]+)(?:@([^@/\\]+))?$")] private static partial Regex MarkeAmEnde();
+    [GeneratedRegex(@"^(Commands|Events|Queries|Responses|ValueObjects|Enums|Konfigs|Graphen|Meldungen)\.cs$")] private static partial Regex Nachrichtendatei();
 
     /// <summary>Die Id einer Karte als Dateiname für <c>#line</c>; ein Doppelpunkt darin verwirrte die Fehlerausgabe von MSBuild.</summary>
     public static string Marke(string karte) => karte.Replace(':', '@').Replace('/', '@');
@@ -46,8 +46,9 @@ public sealed partial class Bau(string solution, string ablage)
 
     public static string Fassung(string modell) => Hash(modell);
 
-    /// <summary>Je Umgebung die Werte der Vorgänge in diesem Stand.</summary>
-    public IReadOnlyDictionary<string, Dictionary<string, JsonObject>> Vorgangswerte(string stand) => JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, JsonObject>>>(Text(Path.Combine(Staende, stand, "vorgaenge.json")) ?? "{}")!;
+    /// <summary>Was in dieser Umgebung des Modells läuft und womit, wie es dieser Stand sagt.</summary>
+    public Laufwerte Laufwerte(string stand, string umgebung) =>
+        JsonSerializer.Deserialize<Dictionary<string, Laufwerte>>(Text(Path.Combine(Staende, stand, "umgebungen.json")) ?? "{}")!.GetValueOrDefault(umgebung) ?? new([], []);
 
     /// <param name="erwartet">Die Fassung, auf der die Änderung aufsetzt; liegt inzwischen eine andere hier, geschieht nichts und es kommt null zurück.</param>
     /// <param name="gebraucht">Stände, aus denen noch Testläufe laufen könnten; sie bleiben liegen.</param>
@@ -71,7 +72,7 @@ public sealed partial class Bau(string solution, string ablage)
         var e = Erzeuger.Erzeuge(m, await WissenAsync(commit, ct));
 
         // Der Stand ist, was gebaut wird — nicht, was im Modell steht: eine verschobene Karte oder ein Vorgang, den dieser Stand noch nicht erzeugt, ergibt denselben.
-        var stand = Hash(commit + "\n" + string.Join('\n', e.Dateien.Select(d => d.Key + "\n" + d.Value)) + JsonSerializer.Serialize(e.Vorgangswerte, Json));
+        var stand = Hash(commit + "\n" + string.Join('\n', e.Dateien.Select(d => d.Key + "\n" + d.Value)) + JsonSerializer.Serialize(e.Umgebungen, Json));
         var alt = Bloecke(AktuellerStand);
         var neu = e.Bloecke.ToDictionary(b => b.Key, b => Hash(b.Value));
         var geaendert = neu.Where(b => alt.GetValueOrDefault(b.Key) != b.Value).Select(b => b.Key).Concat(alt.Keys.Where(k => !neu.ContainsKey(k)).Select(k => "−" + k)).Order(StringComparer.Ordinal).ToList();
@@ -91,7 +92,7 @@ public sealed partial class Bau(string solution, string ablage)
         if (Directory.Exists(halb)) Directory.Delete(halb, true);
         KopiereOrdner(Path.Combine(Kopie, "Host.Grpc", "bin", "Debug", "net9.0"), Path.Combine(halb, "host"));
         File.WriteAllText(Path.Combine(halb, "akteure.json"), JsonSerializer.Serialize(e.Akteure, Json));
-        File.WriteAllText(Path.Combine(halb, "vorgaenge.json"), JsonSerializer.Serialize(e.Vorgangswerte, Json));
+        File.WriteAllText(Path.Combine(halb, "umgebungen.json"), JsonSerializer.Serialize(e.Umgebungen, Json));
         File.WriteAllText(Path.Combine(halb, "bloecke.json"), JsonSerializer.Serialize(neu, Json));
         Directory.Move(halb, ziel);
         Schreibe(Path.Combine(ablage, "stand"), stand);
@@ -146,12 +147,15 @@ public sealed partial class Bau(string solution, string ablage)
         var liste = Path.Combine(Kopie, ".modell");
         var vorher = (Text(liste) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
         var aggregate = e.Bloecke.Keys.Where(k => k.StartsWith("decide:")).Select(k => k["decide:".Length..].Split('/')[0]).ToHashSet();
-        // Wo das Modell ein Aggregat beschreibt, gelten seine Dateien allein; Hilfsklassen, die nur Bractor hat, bleiben.
-        foreach (var bereich in e.Dateien.Keys.Where(p => p.StartsWith("Domain/")).Select(p => Path.GetDirectoryName(p)!).Distinct())
+        // Wo das Modell ein Aggregat oder einen Katalog beschreibt, gelten seine Dateien allein; Hilfsklassen, die nur Bractor hat, bleiben. Die Übersetzungen sind ganz die des Modells.
+        bool Eigen(string p) => p.StartsWith("Domain/") || p.StartsWith("Domain.Uebersetzungen/") && p.EndsWith(".cs") || Erzeuger.IstKatalog(p.Split('/')[0]) && p.EndsWith(".cs");
+        var ordnerUe = Path.Combine(Kopie, "Domain.Uebersetzungen");
+        foreach (var f in Directory.EnumerateFiles(ordnerUe, "Uebersetzungen.cs", SearchOption.AllDirectories)) vorher.Add(Path.GetRelativePath(Kopie, f).Replace('\\', '/'));
+        foreach (var bereich in e.Dateien.Keys.Where(p => p.StartsWith("Domain/") || Erzeuger.IstKatalog(p.Split('/')[0])).Select(p => Path.GetDirectoryName(p)!).Distinct())
             foreach (var f in Directory.Exists(Path.Combine(Kopie, bereich)) ? Directory.GetFiles(Path.Combine(Kopie, bereich), "*.cs").Select(Path.GetFileName) : [])
                 if (Nachrichtendatei().IsMatch(f!) || aggregate.Contains(f!.Split('.')[0])) vorher.Add(bereich.Replace('\\', '/') + "/" + f);
         foreach (var p in vorher.Where(p => !e.Dateien.ContainsKey(p)))
-            if (Original(p) is { } o && !p.StartsWith("Domain/")) Schreibe(Path.Combine(Kopie, p), o); else File.Delete(Path.Combine(Kopie, p));
+            if (!Eigen(p) && Original(p) is { } o) Schreibe(Path.Combine(Kopie, p), o); else File.Delete(Path.Combine(Kopie, p));
         foreach (var (p, t) in e.Dateien) Schreibe(Path.Combine(Kopie, p), t);
         File.WriteAllText(liste, string.Join('\n', e.Dateien.Keys));
         string? Original(string p) => LaufeAsync("git", ["-C", solution, "show", $"{commit}:{p}"], ablage, default).GetAwaiter().GetResult() is { Code: 0 } r ? r.Ausgabe.TrimStart('﻿') : null;
@@ -165,21 +169,23 @@ public sealed partial class Bau(string solution, string ablage)
     {
         if (_wissenVon == commit) return _wissen!;
         async Task<string> Zeige(string p) => (await MussAsync("git", ["-C", solution, "show", $"{commit}:{p}"], ct)).TrimStart('﻿');
-        var dateien = (await MussAsync("git", ["-C", solution, "ls-tree", "-r", "--name-only", commit, "Domain.Projections", "Domain.Uebersetzungen", "Bildvorschau.Katalog", "Bildverarbeitung.Katalog"], ct))
-            .Split('\n').Where(p => p.EndsWith(".cs")).ToList();
+        var dateien = (await MussAsync("git", ["-C", solution, "ls-tree", "-r", "--name-only", commit], ct)).Split('\n');
         var leseseite = new StringBuilder();
-        var uebersetzungen = new Dictionary<string, string>();
-        foreach (var p in dateien)
-            if (p.StartsWith("Domain.Uebersetzungen/")) { if (p.EndsWith("/Uebersetzungen.cs")) uebersetzungen[p.Split('/')[1]] = await Zeige(p); }
-            else leseseite.Append(await Zeige(p)).Append('\n');
+        foreach (var p in dateien.Where(p => p.StartsWith("Domain.Projections/") && p.EndsWith(".cs"))) leseseite.Append(await Zeige(p)).Append('\n');
         var text = leseseite.ToString();
         var typen = Regex.Matches(text, @"\brecord (\w+)").Select(x => x.Groups[1].Value).ToHashSet();
-        var ohneZiel = Regex.Matches(text, @"record (\w+)\([^;]*?\) *: *ICommand\b(?!<)").Select(x => x.Groups[1].Value).ToHashSet();
-        var rechte = Regex.Matches(await Zeige("Domain.Akteure/Akteure.cs"), @"record (\w+) : IAkteur,?([^;]*);").ToDictionary(x => x.Groups[1].Value,
-            x => Regex.Matches(x.Groups[2].Value, @"IDarf<(\w+)>").Select(y => y.Groups[1].Value).Where(ohneZiel.Contains).ToArray());
         var namespaces = Regex.Matches(text, @"^namespace ([\w.]+);", RegexOptions.Multiline).Select(x => x.Groups[1].Value).Distinct().ToList();
+        var (usings, projekte) = (new Dictionary<string, string[]>(), new Dictionary<string, string>());
+        foreach (var k in dateien.Where(p => p.EndsWith(".csproj") && (Erzeuger.IstKatalog(p.Split('/')[0]) || p.StartsWith("Domain.Uebersetzungen/"))))
+        {
+            var name = k.Split('/')[0];
+            projekte[name] = await Zeige(k);
+            var liste = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var p in dateien.Where(p => p.StartsWith(name + "/") && p.EndsWith(".cs"))) liste.UnionWith(Regex.Matches(await Zeige(p), @"^using ([\w.]+);", RegexOptions.Multiline).Select(x => x.Groups[1].Value));
+            usings[name] = [.. liste];
+        }
         _wissenVon = commit;
-        return _wissen = new(typen, rechte, namespaces, uebersetzungen);
+        return _wissen = new(typen, namespaces, usings, projekte);
     }
 
     // ── Der Compiler ──

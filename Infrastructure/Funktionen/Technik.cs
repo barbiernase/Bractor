@@ -168,7 +168,7 @@ public static class TechnikExtensions
     /// Tabellen der angemeldeten Anwendung. Muss NACH den Instanzen stehen.
     /// </summary>
     public static IServiceCollection BindeTechnik(this IServiceCollection services, GraphInstanzen instanzen, FunktionsInstanzen? funktionen = null)
-        => services.BindeTechnik(HostKnoten(instanzen).Concat(funktionen?.Bindungen() ?? []), Anwendung.Technik.Umsetzungen, Anwendung.Technik.Braucht,
+        => services.BindeTechnik(HostKnoten(instanzen).Concat(LaufKnoten(instanzen)).Concat(funktionen?.Bindungen() ?? []), Anwendung.Technik.Umsetzungen, Anwendung.Technik.Braucht,
             Anwendung.Technik.Konfigs);
 
     /// <summary>Die Karte eines Bindungs-Fehlers: die Instanz einer Funktion ohne Eingang (<c>funktionsinstanz:Instanz</c>) bzw. die Instanz eines Graphen.</summary>
@@ -179,6 +179,13 @@ public static class TechnikExtensions
     public static IEnumerable<(KnotenKontext Knoten, Type Umsetzung)> HostKnoten(GraphInstanzen instanzen) =>
         from x in FunktionsBausteinWiring.Knoten(instanzen)
         select (new KnotenKontext(x.Instanz.Name, x.Knoten.Name, x.Konfig), x.Baustein.Typ);
+
+    /// <summary>Dasselbe für die Funktionen mit Signatur in den Läufen.</summary>
+    private static IEnumerable<(KnotenKontext Knoten, Type Umsetzung)> LaufKnoten(GraphInstanzen instanzen) =>
+        from i in instanzen.Alle
+        where i.Graph.Lauf is not null
+        from k in i.Graph.Lauf!.Funktionen()
+        select (new KnotenKontext(i.Name, k.Pfad, LaufKindActor.OhneWerte(k.Knoten, i.Konfig(k.Pfad))), k.Knoten.Umsetzung!);
 
     /// <param name="knoten">Die Knoten im Host — von der Klasse ihrer Umsetzung aus wird gebunden, je Knoten mit seiner Wahl und seinen Werten.</param>
     public static IServiceCollection BindeTechnik(this IServiceCollection services, IEnumerable<(KnotenKontext Knoten, Type Umsetzung)> knoten,

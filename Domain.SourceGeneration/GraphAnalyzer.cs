@@ -15,6 +15,8 @@ namespace Domain.SourceGeneration;
 /// <para>Eine ÜBERSETZUNG ist eine eigene Klasse der Anwendung (<c>ITranslate&lt;TSource, TTarget&gt;</c>), kein Knoten. <b>CQRS119 (GR-UEBERSETZUNG)</b> —
 /// ihr Konstruktor nimmt genau die Quelle; ob <c>Translate()</c> das Ziel vollständig baut, prüft der Compiler.
 /// <b>CQRS121</b> — sie nimmt einen Command ohne Ziel oder ein Event (eine Antwort) und erzeugt einen Command (<see cref="Uebersetzungsform"/>).</para>
+/// <para>Mit SIGNATUR (docs/04 §4.4b): <b>CQRS132</b> — eine Funktion mit <c>Fuehre</c> nimmt und gibt Werte, nie eine Nachricht der Domäne (<see cref="Signaturform"/>).
+/// <b>CQRS133</b> — im Graphen <c>: IGraph&lt;TKopf&gt;</c> hat jeder Parameter genau eine passende Quelle (<see cref="Laufform"/>).</para>
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class GraphAnalyzer : DiagnosticAnalyzer
@@ -30,7 +32,13 @@ public sealed class GraphAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Nachricht = new(Uebersetzungsform.Nachricht, "Übersetzung nimmt bzw. erzeugt keine Nachricht",
         "Übersetzung '{0}': {1} (GR-UEBERSETZUNG)", "CQRS.Graph", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Form, Zuordnung, Nachricht);
+    private static readonly DiagnosticDescriptor Signatur = new(Signaturform.Regel, "Funktion hat nicht die Form",
+        "Funktion '{0}': {1} (GR-FUNKTION-FORM)", "CQRS.Graph", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor Lauf = new(Laufform.Regel, "Wert ohne eindeutige Quelle",
+        "Graph '{0}': {1} (GR-GRAPH, GR-EINGANG)", "CQRS.Graph", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Form, Zuordnung, Nachricht, Signatur, Lauf);
 
     public override void Initialize(AnalysisContext context)
     {
@@ -48,6 +56,10 @@ public sealed class GraphAnalyzer : DiagnosticAnalyzer
                 ctx.ReportDiagnostic(Diagnostic.Create(id == Uebersetzungsform.Nachricht ? Nachricht : Zuordnung, ort, t.Name, text));
             return;
         }
+        if (Signaturform.IstSignatur(t))
+            foreach (var (text, ort) in Signaturform.Lies(t).Fehler) ctx.ReportDiagnostic(Diagnostic.Create(Signatur, ort, t.Name, text));
+        if (Laufform.IstLauf(t))
+            foreach (var (text, ort) in Laufform.Lies(t).Fehler) ctx.ReportDiagnostic(Diagnostic.Create(Lauf, ort, t.Name, text));
         if (!Graphform.IstGraph(t)) return;
         foreach (var (text, ort) in Graphform.Lies(t).Fehler)
             ctx.ReportDiagnostic(Diagnostic.Create(Form, ort, t.Name, text));
