@@ -7,7 +7,7 @@
 //
 //   GET    /testlaeufe                      die Läufe, der jüngste zuerst, je mit seinem Stand
 //   GET    /testlaeufe/akteure              wer was hineingeben darf (im aktuellen Stand)
-//   POST   /testlaeufe                      ein neuer Lauf mit leerer Datenbank, aus dem aktuellen Stand
+//   POST   /testlaeufe                      { umgebung } — ein neuer Lauf mit leerer Datenbank, aus dem aktuellen Stand, mit den Werten dieser Umgebung des Modells
 //   POST   /testlaeufe/{lauf}/nachricht     { wer, typ, felder } — kommt zurück, wenn der Lauf ruht
 //   POST   /testlaeufe/{lauf}/uhr           { um: "06:00:00" } — was dabei fällig wird, geschieht
 //   GET    /testlaeufe/{lauf}/aufzeichnung  { nachrichten, schritte }; auch, wenn sein Host nicht läuft
@@ -63,7 +63,7 @@ app.MapPost("/modell", async (HttpContext http) =>
 var g = app.MapGroup("/testlaeufe");
 g.MapGet("", () => Results.Json(laeufe.Alle()));
 g.MapGet("/akteure", () => Results.Json(bau.AktuellerStand is { } s ? bau.Akteure(s) : new Dictionary<string, string[]>()));
-g.MapPost("", async (CancellationToken ct) => Results.Json(await laeufe.NeuAsync(ct)));
+g.MapPost("", async (JsonObject? n, CancellationToken ct) => Results.Json(await laeufe.NeuAsync(n?["umgebung"]?.GetValue<string>(), ct)));
 g.MapPost("/{lauf}/nachricht", async (string lauf, JsonObject n, CancellationToken ct) => Results.Json(await laeufe.SchickeAsync(lauf, n, ct)));
 g.MapPost("/{lauf}/uhr", async (string lauf, JsonObject u, CancellationToken ct) =>
 {

@@ -34,13 +34,16 @@ public sealed partial class Laeufe(string ablage, Bau bau)
     private static int Nummer(string lauf) => int.Parse(lauf["testlauf_".Length..]);
 
     public IEnumerable<object> Alle() => !Directory.Exists(ablage) ? [] : Directory.GetDirectories(ablage).Select(d => Path.GetFileName(d)!).Where(n => Name().IsMatch(n))
-        .OrderByDescending(Nummer).Select(n => new { name = n, laeuft = _hosts.ContainsKey(n), stand = Stand(n), seit = Directory.GetCreationTimeUtc(Path.Combine(ablage, n)) });
+        .OrderByDescending(Nummer).Select(n => new { name = n, laeuft = _hosts.ContainsKey(n), stand = Stand(n), umgebung = Umgebung(n), seit = Directory.GetCreationTimeUtc(Path.Combine(ablage, n)) });
 
-    private string? Stand(string lauf) => Path.Combine(ablage, lauf, "stand") is var p && File.Exists(p) ? File.ReadAllText(p) : null;
+    private string? Merkzettel(string lauf, string datei) => Path.Combine(ablage, lauf, datei) is var p && File.Exists(p) ? File.ReadAllText(p) : null;
+    private string? Stand(string lauf) => Merkzettel(lauf, "stand");
+    private string? Umgebung(string lauf) => Merkzettel(lauf, "umgebung");
     /// <summary>Die Stände, die noch ein Lauf braucht.</summary>
     public IReadOnlySet<string> Staende() => Directory.Exists(ablage) ? Directory.GetDirectories(ablage).Select(d => Stand(Path.GetFileName(d)!)).OfType<string>().ToHashSet() : new HashSet<string>();
 
-    public async Task<object> NeuAsync(CancellationToken ct)
+    /// <param name="umgebung">Die Umgebung des Modells, deren Werte gelten (Vorgänge); null = keine.</param>
+    public async Task<object> NeuAsync(string? umgebung, CancellationToken ct)
     {
         await _einer.WaitAsync(ct);
         try
@@ -51,10 +54,11 @@ public sealed partial class Laeufe(string ablage, Bau bau)
             var lauf = $"testlauf_{da.DefaultIfEmpty(0).Max() + 1}";
             await SchreibeUmgebungAsync(Path.Combine(ablage, lauf), lauf, bau.Akteure(stand).Keys, ct);
             await File.WriteAllTextAsync(Path.Combine(ablage, lauf, "stand"), stand, ct);
-            foreach (var (v, werte) in bau.Vorgangswerte(stand))
+            if (umgebung is not null) await File.WriteAllTextAsync(Path.Combine(ablage, lauf, "umgebung"), umgebung, ct);
+            foreach (var (v, werte) in bau.Vorgangswerte(stand).GetValueOrDefault(umgebung ?? "") ?? [])
                 await File.WriteAllTextAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(ablage, lauf, "vorgaenge")).FullName, v + ".json"), werte.ToJsonString(new() { WriteIndented = true }), ct);
             await StarteAsync(lauf, ct);
-            return new { name = lauf };
+            return new { name = lauf, umgebung };
         }
         finally { _einer.Release(); }
     }

@@ -15,9 +15,9 @@ public sealed record Umgebungswissen(IReadOnlySet<string> Typen, IReadOnlyDictio
 /// <param name="Bloecke">Karte des Editors (<c>decide:…</c>, <c>apply:…</c>, <c>uebersetzung:…</c>) → ihr Code: daran zeigt sich, was sich geändert hat.</param>
 /// <param name="Akteure">Je Akteur die Commands, die er hineingeben darf.</param>
 /// <param name="Unbekannt">Was aus dem Modell noch nicht mitläuft: was dieser Stand von Bractor nicht kennt und Vorgänge, in denen noch etwas offen ist.</param>
-/// <param name="Vorgangswerte">Je Vorgang, der welche nimmt, seine Werte: aus der ersten Umgebung des Modells, in der keiner fehlt.</param>
+/// <param name="Vorgangswerte">Je Umgebung des Modells die Vorgänge, deren Werte dort alle festgelegt sind: Umgebung → Vorgang → seine Werte.</param>
 public sealed record Erzeugnis(IReadOnlyDictionary<string, string> Dateien, IReadOnlyDictionary<string, string> Bloecke, IReadOnlyDictionary<string, string[]> Akteure, IReadOnlyList<string> Unbekannt,
-    IReadOnlyDictionary<string, JsonObject> Vorgangswerte);
+    IReadOnlyDictionary<string, SortedDictionary<string, JsonObject>> Vorgangswerte);
 
 /// <summary>
 /// STUFE 1: Modell → API. Schreibt die Aggregate mit ihren Nachrichten, Decide und Apply, „wenn X, dann Y“, die Vorgänge und die Rechte der Akteure — genau in den Formen, die ein Mensch auch
@@ -44,7 +44,7 @@ public sealed partial class Erzeuger
     private readonly SortedDictionary<string, string> _dateien = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, string> _bloecke = new(StringComparer.Ordinal);
     private readonly List<string> _unbekannt = new();
-    private readonly SortedDictionary<string, JsonObject> _werte = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, SortedDictionary<string, JsonObject>> _werte = new(StringComparer.Ordinal);
 
     private Erzeuger(JsonNode m, Umgebungswissen w)
     {
@@ -170,7 +170,7 @@ public sealed partial class Erzeuger
 
     /// <summary>
     /// Ein Vorgang: Knoten mit demselben „wenn“ werden eine Methode (<c>Start</c> bzw. <c>Auf</c>), ihre Schritte ein Tupel; ein Feld aus einem früheren Event wird ein weiterer Parameter. Ist noch etwas
-    /// offen (ein Feld ohne Herkunft, ein Wert ohne Umgebung), läuft er noch nicht mit; der Rest des Modells schon.
+    /// offen (ein Feld ohne Herkunft), läuft er noch nicht mit; der Rest des Modells schon. Fehlen nur seine Werte in einer Umgebung, läuft er in dieser nicht.
     /// </summary>
     private void Vorgang(JsonNode v)
     {
@@ -199,6 +199,7 @@ public sealed partial class Erzeuger
         if (gruppen.All(g => !g.Wenn.SequenceEqual([v.S("start")]))) offen.Add("auf den Start folgt nichts");
 
         var w = werte.DistinctBy(x => x.Name).ToList();
+        if (offen.Count > 0) { _unbekannt.Add($"Vorgang {name}: {string.Join("; ", offen)}"); return; }
         if (w.Count > 0)
         {
             JsonObject? Aus(JsonNode? datei)
@@ -207,10 +208,9 @@ public sealed partial class Erzeuger
                 foreach (var x in w) if (datei?[x.Knoten]?[x.Feld] is { } wert && Voll_(x.Typ, wert)) o[x.Name] = wert.DeepClone(); else return null;
                 return o;
             }
-            if ((_m["umgebungen"] as JsonObject)?.Select(u => Aus(u.Value?["mappen"]?[v.S("mappe")]?["vorgaenge"]?[name])).FirstOrDefault(o => o is not null) is { } da) _werte[name] = da;
-            else offen.Add("in keiner Umgebung sind alle Werte festgelegt (" + string.Join(", ", w.Select(x => x.Knoten + "." + x.Feld)) + ")");
+            foreach (var (umgebung, u) in _m["umgebungen"] as JsonObject ?? [])
+                if (Aus(u?["mappen"]?[v.S("mappe")]?["vorgaenge"]?[name]) is { } da) (_werte.TryGetValue(umgebung, out var je) ? je : _werte[umgebung] = new(StringComparer.Ordinal))[name] = da;
         }
-        if (offen.Count > 0) { _werte.Remove(name); _unbekannt.Add($"Vorgang {name}: {string.Join("; ", offen)}"); return; }
 
         var zeilen = gruppen.Select(g =>
         {
@@ -221,7 +221,7 @@ public sealed partial class Erzeuger
         var karte = "vorgang:" + name;
         var kopf = $"public sealed partial class {name}{(w.Count > 0 ? $"({name}.Werte werte)" : "")} : IVorgang";
         var rumpf = string.Join("\n\n", zeilen) + (w.Count > 0 ? $"\n\n/// <summary>Was die Umgebung festlegt.</summary>\npublic sealed record Werte({string.Join(", ", w.Select(x => Typ(x.Typ, "") + " " + x.Name))});" : "");
-        _bloecke[karte] = kopf + "\n" + rumpf + _werte.GetValueOrDefault(name)?.ToJsonString();
+        _bloecke[karte] = kopf + "\n" + rumpf + string.Concat(_werte.Where(u => u.Value.ContainsKey(name)).Select(u => u.Key + u.Value[name].ToJsonString()));
         _dateien[$"Domain.Vorgaenge/{name}.cs"] = Kopf + "using Abstractions;\n\nnamespace Domain.Vorgaenge;\n\n" + Doku(v.T("doku")) + $"#line 1 \"{Bau.Marke(karte)}\"\n{kopf}\n{{\n{Ein(rumpf)}\n}}\n#line default\n";
 
         string Baue(JsonNode k, string command, JsonNode? belegt, List<string> parameter)

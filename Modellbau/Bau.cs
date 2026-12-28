@@ -46,8 +46,8 @@ public sealed partial class Bau(string solution, string ablage)
 
     public static string Fassung(string modell) => Hash(modell);
 
-    /// <summary>Die Werte je Vorgang, mit denen Läufe dieses Stands laufen.</summary>
-    public IReadOnlyDictionary<string, JsonObject> Vorgangswerte(string stand) => JsonSerializer.Deserialize<Dictionary<string, JsonObject>>(Text(Path.Combine(Staende, stand, "vorgaenge.json")) ?? "{}")!;
+    /// <summary>Je Umgebung die Werte der Vorgänge in diesem Stand.</summary>
+    public IReadOnlyDictionary<string, Dictionary<string, JsonObject>> Vorgangswerte(string stand) => JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, JsonObject>>>(Text(Path.Combine(Staende, stand, "vorgaenge.json")) ?? "{}")!;
 
     /// <param name="erwartet">Die Fassung, auf der die Änderung aufsetzt; liegt inzwischen eine andere hier, geschieht nichts und es kommt null zurück.</param>
     /// <param name="gebraucht">Stände, aus denen noch Testläufe laufen könnten; sie bleiben liegen.</param>
