@@ -114,7 +114,7 @@ public sealed class CommandEmitter
         {
             null => EmitAntwort.Unbekannt,
             { Success: true } => new EmitAntwort(EmitAusgang.Zugestellt, ergebnis.Antwort ?? (IReadOnlyList<Antwortereignis>)Array.Empty<Antwortereignis>()),
-            { Abgelehnt: true } => new EmitAntwort(EmitAusgang.Abgelehnt, Array.Empty<Antwortereignis>()),
+            { Abgelehnt: true } => new EmitAntwort(EmitAusgang.Abgelehnt, Array.Empty<Antwortereignis>(), ergebnis.RejectionEvent),
             _ => new EmitAntwort(Technisch(ergebnis, aggregateType, cmd), Array.Empty<Antwortereignis>()),
         };
     }
@@ -197,7 +197,8 @@ public sealed class EmitDrossel
 }
 
 /// <summary>Der Ausgang eines emittierten Commands und die Events, die er entschied (die Antwort, docs/04 §4.4).</summary>
-public sealed record EmitAntwort(EmitAusgang Ausgang, IReadOnlyList<Antwortereignis> Events)
+/// <param name="Ablehnung">Womit das Aggregat ablehnte; null auch bei einer Wiederholung, denn die Ablehnung steht nirgends.</param>
+public sealed record EmitAntwort(EmitAusgang Ausgang, IReadOnlyList<Antwortereignis> Events, IEvent? Ablehnung = null)
 {
     public static readonly EmitAntwort Unbekannt = new(EmitAusgang.Unbekannt, Array.Empty<Antwortereignis>());
 }

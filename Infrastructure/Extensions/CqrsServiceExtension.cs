@@ -121,6 +121,8 @@ public static class CqrsServiceExtensions
         Infrastructure.Uhr.UhrExtensions.AddUhr(services);
         // 12. „Wenn X, dann Y“: Übersetzungen, die ein Event nehmen, lesen es aus dem Log.
         Infrastructure.Uebersetzer.UebersetzerExtensions.AddUebersetzer(services);
+        // 13. Die Vorgänge (Prozessmanager).
+        Infrastructure.Vorgaenge.VorgangsExtensions.AddVorgaenge(services, builder.Vorgaenge);
         Infrastructure.Eingaenge.EingangsExtensions.AddEingaenge(services);
         
         return services;
@@ -491,6 +493,8 @@ public class CqrsFrameworkBuilder
 
     /// <summary>Der Name dieser Maschine (ihr Rechner im Pool der Umgebung): Instanzen, die ihn als Rechner nennen, laufen nur hier.</summary>
     public string? Rechner { get; set; }
+    /// <summary>Die Werte der Vorgänge in dieser Umgebung: Name → Datei.</summary>
+    public IReadOnlyDictionary<string, string> Vorgaenge { get; set; } = new Dictionary<string, string>();
     public string ConsulAddress { get; set; } = "localhost:8500";
     
     /// <summary>

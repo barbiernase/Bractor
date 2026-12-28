@@ -2,16 +2,10 @@ using Abstractions;
 using Infrastructure.Emit;
 using Infrastructure.Funktionen;
 using Infrastructure.Testlauf;
+using Infrastructure.Wecken;
 using Microsoft.Extensions.Logging;
 
 namespace Infrastructure.Uebersetzer;
-
-/// <summary>Wo eine Übersetzung im Log steht: alles bis zu dieser Sequenz ist übersetzt und entschieden.</summary>
-public interface IUebersetzerStand
-{
-    Task<long> PositionAsync(string uebersetzung, CancellationToken ct);
-    Task SetzeAsync(string uebersetzung, long position, CancellationToken ct);
-}
 
 /// <summary>
 /// „WENN X, DANN Y“ (docs/04 §4.4): eine Übersetzung, die ein EVENT nimmt, liest es aus dem Log — jedes ihres Typs, gleich, wer es ausgelöst hat, in der Reihenfolge des Logs. Je
@@ -21,47 +15,14 @@ public interface IUebersetzerStand
 /// </summary>
 /// <param name="lies">Eine Seite des Logs hinter einer Position: nur Events, die diese Übersetzung nimmt.</param>
 /// <param name="gib">Schickt den Command (an sein Aggregat bzw. den Kopf eines Graphen); true = entschieden.</param>
-public sealed class Uebersetzerwerk(UebersetzungPlan plan, IUebersetzerStand stand, Func<long, CancellationToken, Task<PartitionsSeite>> lies,
+public sealed class Uebersetzerwerk(UebersetzungPlan plan, ILeserStand stand, Func<long, CancellationToken, Task<PartitionsSeite>> lies,
     Func<ICommand, Guid, Guid, CancellationToken, Task<bool>> gib, Func<EventEnvelope, string, CancellationToken, Task>? vermerke = null, ILogger? logger = null)
 {
-    // Wie die Batch-Leser mit Bündeln: reicht nichts bis zum Horizont, rückt er meist in Millisekunden nach.
-    private const int HorizontVersuche = 10;
-    private static readonly TimeSpan HorizontPause = TimeSpan.FromMilliseconds(20);
-
     /// <summary>Die Command-Id einer Übersetzung: aus ihrem Namen und dem Event (die Stelle unterscheidet Events aus einem geteilten Upcast).</summary>
     public static Guid BefehlsId(string uebersetzung, Guid stream, int version, int stelle) => Herkunft.Ableite($"uebersetzung:{uebersetzung}:{stream:N}:{version}:{stelle}");
 
     /// <summary>Alles, was hinter der Position steht; liefert die Zahl der übersetzten Events.</summary>
-    public async Task<int> LaufAsync(CancellationToken ct)
-    {
-        var position = await stand.PositionAsync(plan.Name, ct);
-        int uebersetzt = 0, gewartet = 0;
-        while (!ct.IsCancellationRequested)
-        {
-            var seite = await lies(position, ct);
-            var bereit = seite.Events.Where(e => e.Sequenz <= seite.Gesetzt).ToList();
-            if (bereit.Count == 0)
-            {
-                if (seite.Events.Count == 0 || ++gewartet > HorizontVersuche) return uebersetzt;
-                await Task.Delay(HorizontPause, ct);
-                continue;
-            }
-            gewartet = 0;
-            // Ist die Seite voll, kann ihre letzte Sequenz angeschnitten sein (ein geteilter Upcast): sie kommt mit der nächsten Seite ganz.
-            var letzte = bereit[^1].Sequenz;
-            if (seite.Voll && bereit[0].Sequenz != letzte) bereit.RemoveAll(e => e.Sequenz == letzte);
-            foreach (var g in bereit.GroupBy(e => e.Sequenz))
-            {
-                foreach (var e in g)
-                {
-                    if (!await EinesAsync(e.Event, g.Key, ct)) return uebersetzt;
-                    uebersetzt++;
-                }
-                await stand.SetzeAsync(plan.Name, position = g.Key, ct);
-            }
-        }
-        return uebersetzt;
-    }
+    public Task<int> LaufAsync(CancellationToken ct) => new Logleser(plan.Name, stand, lies, EinesAsync).LaufAsync(ct);
 
     private async Task<bool> EinesAsync(EventEnvelope e, long sequenz, CancellationToken ct)
     {

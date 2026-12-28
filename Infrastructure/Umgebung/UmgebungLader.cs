@@ -8,7 +8,7 @@ namespace Infrastructure.Umgebung;
 /// <summary>
 /// Lädt die Umgebung (docs/06 §6.5, W7: eine Umgebung = ein Ordner): <c>umgebungen/&lt;name&gt;/umgebung.json</c>, je Instanz eines Graphen
 /// <c>graphen/&lt;instanz&gt;.json</c>, je Instanz einer App <c>apps/&lt;instanz&gt;.json</c> und je Instanz einer Funktion ohne Eingang
-/// <c>funktionen/&lt;instanz&gt;.json</c>; Name aus <c>--umgebung &lt;name&gt;</c> bzw. <c>CQRS_UMGEBUNG</c>. Umgebungsvariablen und
+/// <c>funktionen/&lt;instanz&gt;.json</c>, je Vorgang mit Werten <c>vorgaenge/&lt;Vorgang&gt;.json</c>; Name aus <c>--umgebung &lt;name&gt;</c> bzw. <c>CQRS_UMGEBUNG</c>. Umgebungsvariablen und
 /// Kommandozeile überschreiben wie gewohnt; <c>${env:NAME}</c> und <c>${branch}</c> werden ersetzt. Ein unbekannter Abschnitt oder ein unbekanntes Feld
 /// ist ein Start-Fehler — die Bindung ist generiert, nicht reflektiert.
 /// </summary>
@@ -62,6 +62,8 @@ public static partial class UmgebungLader
         konfig.AddCommandLine(args);
         Ersetze(konfig, branch ?? Environment.GetEnvironmentVariable("CQRS_BRANCH") ?? "main");
         var u = Binde(konfig);
+        if (Path.Combine(ordner, Abstractions.Projektstruktur.VorgaengeOrdner) is var vorgaenge && Directory.Exists(vorgaenge))
+            foreach (var d in Directory.GetFiles(vorgaenge, "*.json")) u.Vorgaenge[Path.GetFileNameWithoutExtension(d)] = File.ReadAllText(d);
         u.DieserRechner = Rechnerregeln.NameAus(args);
         if (string.IsNullOrWhiteSpace(u.Umgebung.Name)) u.Umgebung.Name = name;
         if (u.Umgebung.Name != name)

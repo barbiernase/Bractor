@@ -19,6 +19,7 @@
     <ProjectReference Include="..\Domain.Leitung\Domain.Leitung.csproj" />
     <ProjectReference Include="..\Infrastructure.SourceGeneration\Infrastructure.SourceGeneration.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Domain.Uebersetzungen\Domain.Uebersetzungen.csproj" />
+    <ProjectReference Include="..\Domain.Vorgaenge\Domain.Vorgaenge.csproj" />
   </ItemGroup>
 
 </Project>

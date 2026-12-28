@@ -28,6 +28,7 @@ namespace Infrastructure.SourceGeneration;
 /// <item>CQRS123 (GR-UEBERSETZUNG-EVENT; Fehler) — eine Übersetzung nimmt ein Event, das kein <c>Decide</c> ausgibt: es käme nie.</item>
 /// <item>CQRS126 (GR-MELDUNG; Warnung) — eine Funktion ohne Eingang der Anwendung meldet etwas, das keine Übersetzung nimmt: eine Instanz von ihr gäbe es
 ///   nie hinein (welche Instanzen laufen, sagt die Umgebung — der Start prüft es je Instanz). Die Funktionen des Frameworks (Core) zählen nicht.</item>
+/// <item>CQRS131 (GR-VORGANG; Fehler) — ein Vorgang hört auf ein Event oder eine Ablehnung, die kein <c>Decide</c> ausgibt: er bliebe stehen.</item>
 /// <item>CQRS124 (GR-FAEHIGKEIT; Fehler) — eine Funktion in einem Graphen der Anwendung nimmt eine Lese-Fähigkeit, die kein Store der Anwendung umsetzt
 ///   (etwa eine, die ein Katalog deklariert): sie bekäme zur Laufzeit nichts.</item>
 /// </list>
@@ -58,6 +59,9 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor NieAusgegeben = D(NieAusgegebenId, "Event, das nie kommt",
         "'{0}': die Übersetzung nimmt {1}, aber kein Decide gibt es aus (GR-UEBERSETZUNG-EVENT)", DiagnosticSeverity.Error);
 
+    private static readonly DiagnosticDescriptor VorgangHoertNichts = D(Vorgangsform.NieAusgegeben, "Vorgang hört auf etwas, das nie kommt",
+        "'{0}': der Vorgang hört auf {1}, aber kein Decide gibt es aus (GR-VORGANG)", DiagnosticSeverity.Error);
+
     private static readonly DiagnosticDescriptor FaehigkeitOhneStore = D(FaehigkeitOhneStoreId, "Fähigkeit ohne Store",
         "'{0}': der Knoten '{1}' liest über {2}, aber kein Store der Anwendung setzt die Fähigkeit um — deklariert ein Katalog sie, setzt ein Store im "
         + "Speicher der Anwendung sie um (er liest dafür aus seinem eigenen Read-Model) (GR-FAEHIGKEIT)", DiagnosticSeverity.Error);
@@ -78,7 +82,7 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
         + "(class …(…) : ITranslate<{1}, …>) in einen Command (GR-MELDUNG)", DiagnosticSeverity.Warning);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        ImmutableArray.Create(Query, AusgangOffen, EingangOffen, AntwortOhneCommand, NieAusgegeben, FaehigkeitOhneStore, Empfaenger, OhneGraph, Verlaesst,
+        ImmutableArray.Create(Query, AusgangOffen, EingangOffen, AntwortOhneCommand, NieAusgegeben, VorgangHoertNichts, FaehigkeitOhneStore, Empfaenger, OhneGraph, Verlaesst,
             MeldungOhneUebersetzung);
 
     /// <summary>Die Rollen-Marker, deren Implementierung eine Assembly zur Domäne macht (wie die Projektlage des Extractors).</summary>
@@ -88,6 +92,8 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
         "IProjektion", "IReader", "IFunktion", "IGraph", "IWertobjekt",
         // Die Übersetzungen der Anwendung (<Wurzel>.Uebersetzungen, ein Projekt nur mit ihnen).
         "ITranslate`2",
+        // Ihre Vorgänge (<Wurzel>.Vorgaenge).
+        "IVorgang",
         // Der Rand (Domain.Akteure): wer was hineingibt und hört, und welcher Client wen verkörpert.
         "IAkteur", "IClient",
     };
@@ -234,6 +240,11 @@ public sealed class GesamtbildAnalyzer : DiagnosticAnalyzer
         foreach (var u in uebersetzungen.Where(u => u.IstEvent))
             if (!entscheidet.Values.Any(aus => aus.Contains(u.Ein)))
                 ctx.ReportDiagnostic(Diagnostic.Create(NieAusgegeben, Location.None, u.Typ.Name, u.Ein.Name));
+
+        foreach (var v in typen.Where(Vorgangsform.IstVorgang).Select(Vorgangsform.Lies).Where(v => v.Fehler.Count == 0))
+            foreach (var e in v.Zeilen.SelectMany(z => z.Wenn).Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default))
+                if (!entscheidet.Values.Any(aus => aus.Contains(e)))
+                    ctx.ReportDiagnostic(Diagnostic.Create(VorgangHoertNichts, Location.None, v.Typ.Name, e.Name));
 
         // Was läuft: ein Graph der Anwendung — und ein Graph aus einem Katalog, sobald die Domäne ihn anbindet: eine Übersetzung nimmt einen seiner
         //   Ausgänge oder gibt an seinen Kopf, oder ein Akteur gibt an seinen Kopf (welche Instanzen laufen, sagt erst die Umgebung).

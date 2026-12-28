@@ -323,6 +323,8 @@ public sealed class UmgebungKonfig
     public Dictionary<string, AppInstanzKonfig> Apps { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Die Instanzen der Funktionen ohne Eingang (Dateien im Ordner <c>funktionen</c> der Umgebung): Name der Instanz (Dateiname) → Konfig.</summary>
     public Dictionary<string, FunktionsInstanzKonfig> Funktionen { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Die Werte der Vorgänge (Dateien im Ordner <c>vorgaenge</c> der Umgebung): Name des Vorgangs → seine Datei, gelesen über den Vertrag der Nachrichten.</summary>
+    public Dictionary<string, string> Vorgaenge { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, StoreKonfig> Stores { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>

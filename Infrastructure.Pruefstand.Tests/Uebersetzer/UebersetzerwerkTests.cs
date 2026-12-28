@@ -2,6 +2,7 @@ using Abstractions;
 using FluentAssertions;
 using Infrastructure.Funktionen;
 using Infrastructure.Uebersetzer;
+using Infrastructure.Wecken;
 using Xunit;
 
 namespace Infrastructure.Pruefstand.Uebersetzer;
@@ -12,7 +13,7 @@ public class UebersetzerwerkTests
     private sealed record X(string Was) : IEvent;
     private sealed record Y(string Was, Guid Von) : ICommand;
 
-    private sealed class Stand : IUebersetzerStand
+    private sealed class Stand : ILeserStand
     {
         public long Position;
         public Task<long> PositionAsync(string u, CancellationToken ct) => Task.FromResult(Position);

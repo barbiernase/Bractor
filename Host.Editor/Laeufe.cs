@@ -51,6 +51,8 @@ public sealed partial class Laeufe(string ablage, Bau bau)
             var lauf = $"testlauf_{da.DefaultIfEmpty(0).Max() + 1}";
             await SchreibeUmgebungAsync(Path.Combine(ablage, lauf), lauf, bau.Akteure(stand).Keys, ct);
             await File.WriteAllTextAsync(Path.Combine(ablage, lauf, "stand"), stand, ct);
+            foreach (var (v, werte) in bau.Vorgangswerte(stand))
+                await File.WriteAllTextAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(ablage, lauf, "vorgaenge")).FullName, v + ".json"), werte.ToJsonString(new() { WriteIndented = true }), ct);
             await StarteAsync(lauf, ct);
             return new { name = lauf };
         }
@@ -95,6 +97,7 @@ public sealed partial class Laeufe(string ablage, Bau bau)
         try
         {
             await BeendeAsync(lauf);
+            NpgsqlConnection.ClearAllPools();          // der Name kommt wieder: keine Verbindung zur alten Datenbank behalten
             await SqlAsync("postgres", $"drop database if exists \"{lauf}\" with (force)", ct);
             Directory.Delete(ordner, recursive: true);
         }

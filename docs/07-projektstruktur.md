@@ -23,6 +23,7 @@
 | `Domain` | die Domäne, **rein** (kennt keinen Katalog): Aggregate (State, Decider, Applier), Commands an Aggregate, Commands ohne Ziel eines Clients (an eine Kopf-Übersetzung), Events, Hinweise eines Decide, Wertobjekte, Enums; Queries an ein Aggregat und ihre Antworten (`Frage` im Decider — er sieht die Leseseite nicht) | Abstractions, Core |
 | `Domain.Projections` | ReadModels, Queries an Reader, Antworten, Store-Fähigkeiten und -Bündel, Projektionen, Reader — ebenfalls ohne Katalog | Domain |
 | `Domain.Uebersetzungen` | die **Übersetzungen** (`class …(TSource source) : ITranslate<TSource, TTarget>`): die eine Naht zwischen Katalogen und Domäne | Domain, die Kataloge, die die Anwendung nutzt |
+| `Domain.Vorgaenge` | die **Vorgänge** (`partial class … : IVorgang`, [04 §4.4a](04-konsum-und-prozess-maschine.md)), je einer eine Datei; kein Aggregat kennt sie | Domain |
 | `Domain.Akteure` | Akteure, Clients und Apps — der äußerste Ring | Domain, Domain.Projections, Domain.Uebersetzungen |
 | `Domain.Infrastructure` | Store-Implementierungen — auch die einer Lese-Fähigkeit, die ein Katalog deklariert (CQRS124) | Domain, Domain.Projections, Kataloge |
 | `Domain.Leitung` | die Domänen-DTOs der Leitung (`domain.proto`, vom Codegen) und ihr Nutzlast-Mapper (`GeneratedNutzlast`) — nichts Handgeschriebenes | Domain, Domain.Projections, Domain.Uebersetzungen |

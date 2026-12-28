@@ -35,8 +35,8 @@ public sealed class SpurLeser(string verbindung, string schema)
     /// <summary>Wie lange ein Vorgang ohne neuen Eintrag als „läuft“ gilt — danach ruht er (fertig, oder er wartet auf eine Funktion, Hand, Frist).</summary>
     public static readonly TimeSpan Ruhe = TimeSpan.FromSeconds(5);
 
-    // Einträge des Rahmens, die kein Baustein der Domäne geschrieben hat (Frist gesetzt) — die Werkbank blendet sie ein/aus.
-    private static readonly string[] InternTypen = [typeof(FristGesetzt).FullName!];
+    // Einträge des Rahmens, die kein Baustein der Domäne geschrieben hat (Frist gesetzt, der Verlauf eines Vorgangs) — die Werkbank blendet sie ein/aus.
+    private static readonly string[] InternTypen = [typeof(FristGesetzt).FullName!, .. new[] { typeof(VorgangBegonnen), typeof(VorgangGehoert), typeof(VorgangSchritt), typeof(VorgangEntschieden), typeof(VorgangGrenze), typeof(VorgangRueckweg), typeof(VorgangBeendet) }.Select(t => t.FullName!)];
 
     private string Schema => schema;
 

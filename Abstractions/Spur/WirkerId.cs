@@ -10,7 +10,7 @@ namespace Abstractions;
 /// <item><c>decide:&lt;Aggregat&gt;/&lt;Command&gt;</c></item>
 /// <item><c>funktion:&lt;Funktion&gt;</c> (die Rechnung — so leiten <c>Herkunft</c> und Ids ab), <c>knoten:&lt;Instanz&gt;/&lt;Knoten&gt;</c> (der Schritt eines
 /// Laufs in der Spur: Instanz eines Graphen und Pfad des Knotens, <c>linie1/Aufbereitung.Vorschau</c>), <c>projektion:&lt;Typ&gt;</c>,
-/// <c>akteur:&lt;Akteur&gt;</c>, <c>uebersetzung:&lt;Übersetzung&gt;</c> (eine Übersetzung der Domäne, docs/04 §4.4)</item>
+/// <c>akteur:&lt;Akteur&gt;</c>, <c>uebersetzung:&lt;Übersetzung&gt;</c> (eine Übersetzung der Domäne, docs/04 §4.4), <c>vorgang:&lt;Vorgang&gt;</c></item>
 /// </list>
 /// Alle Namen sind einfache Typ- bzw. Variablennamen (ohne Namespace).
 /// <para>In den Generatoren (netstandard2.0, per Link) ist die Klasse <c>internal</c> — sonst sähe ein Projekt, das Abstractions UND einen
@@ -29,6 +29,7 @@ static class WirkerId
     public const string Projektion = "projektion";
     public const string Akteur = "akteur";
     public const string Uebersetzung = "uebersetzung";
+    public const string Vorgang = "vorgang";
     /// <summary>Die Instanz einer Funktion ohne Eingang (<c>eingang:Instanz</c>): sie gibt im Namen eines Akteurs ihres Tokens hinein, was sie meldet.</summary>
     public const string Eingang = "eingang";
 
@@ -36,7 +37,7 @@ static class WirkerId
     public const string Uhr = "uhr";
 
     /// <summary>Die Arten in fester Reihenfolge.</summary>
-    public static readonly string[] Arten = { Decide, Funktion, Knoten, Projektion, Akteur, Uebersetzung, Eingang };
+    public static readonly string[] Arten = { Decide, Funktion, Knoten, Projektion, Akteur, Uebersetzung, Vorgang, Eingang };
 
     public static string FuerDecide(string aggregat, string command) => Decide + ":" + aggregat + "/" + command;
     public static string FuerFunktion(string funktion) => Funktion + ":" + funktion;
@@ -45,6 +46,7 @@ static class WirkerId
     public static string FuerProjektion(string typ) => Projektion + ":" + typ;
     public static string FuerAkteur(string akteur) => Akteur + ":" + akteur;
     public static string FuerUebersetzung(string uebersetzung) => Uebersetzung + ":" + uebersetzung;
+    public static string FuerVorgang(string vorgang) => Vorgang + ":" + vorgang;
     public static string FuerEingang(string instanz) => Eingang + ":" + instanz;
 
     /// <summary>Art und Rest einer Wirker-Id (<c>funktion:Bildeingang</c> → <c>(funktion, Bildeingang)</c>); <c>null</c>, wenn sie keine ist.</summary>

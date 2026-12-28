@@ -53,6 +53,14 @@ public static class JsonContextEmitter
             })]
         // ── Framework: die Frist eines Aggregats (Uhr) ──
         [JsonSerializable(typeof(Abstractions.FristGesetzt))]
+        // ── Framework: der Verlauf eines Vorgangs ──
+        [JsonSerializable(typeof(Abstractions.VorgangBegonnen))]
+        [JsonSerializable(typeof(Abstractions.VorgangGehoert))]
+        [JsonSerializable(typeof(Abstractions.VorgangSchritt))]
+        [JsonSerializable(typeof(Abstractions.VorgangEntschieden))]
+        [JsonSerializable(typeof(Abstractions.VorgangGrenze))]
+        [JsonSerializable(typeof(Abstractions.VorgangRueckweg))]
+        [JsonSerializable(typeof(Abstractions.VorgangBeendet))]
         """;
 
     // ── FRAMEWORK-Kopf: Cross-Node-Wire-Kontext ─────────────────────────────────────────────
@@ -103,6 +111,14 @@ public static class JsonContextEmitter
         [JsonSerializable(typeof(CommandFailed))]
         [JsonSerializable(typeof(CommandQuittung))]
         [JsonSerializable(typeof(FristGesetzt))]
+        // ── Framework: der Verlauf eines Vorgangs ──
+        [JsonSerializable(typeof(Abstractions.VorgangBegonnen))]
+        [JsonSerializable(typeof(Abstractions.VorgangGehoert))]
+        [JsonSerializable(typeof(Abstractions.VorgangSchritt))]
+        [JsonSerializable(typeof(Abstractions.VorgangEntschieden))]
+        [JsonSerializable(typeof(Abstractions.VorgangGrenze))]
+        [JsonSerializable(typeof(Abstractions.VorgangRueckweg))]
+        [JsonSerializable(typeof(Abstractions.VorgangBeendet))]
         [JsonSerializable(typeof(LaufGescheitert))]
         """;
 

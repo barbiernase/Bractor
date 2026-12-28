@@ -28,6 +28,9 @@ namespace Infrastructure.SourceGeneration
         /// <summary>Das Cluster-Kind eines Übersetzers (<c>Infrastructure.Uebersetzer.UebersetzerActor.Kind</c>) — geprüft beim Start.</summary>
         private const string UebersetzerKind = "uebersetzer-";
 
+        /// <summary>Das Cluster-Kind des Lesers eines Vorgangs (<c>Infrastructure.Vorgaenge.VorgangsleserActor.Kind</c>) — geprüft beim Start.</summary>
+        private const string VorgangKind = "vorgang-";
+
         public void Initialize(GeneratorInitializationContext context) { }
 
         public void Execute(GeneratorExecutionContext context)
@@ -50,6 +53,10 @@ namespace Infrastructure.SourceGeneration
             // Eine Übersetzung, die ein Event nimmt, liest es aus dem Log (Infrastructure.Uebersetzer): ihr Übersetzer hat eine Adresse.
             foreach (var u in Vertragsassemblies.Typen(context.Compilation).Where(Uebersetzungsform.IstUebersetzung).Select(Uebersetzungsform.Lies))
                 if (u.IstEvent && u.Fehler.Count == 0) eintraege.Add(((INamedTypeSymbol)u.Ein, UebersetzerKind + u.Typ.Name, true));
+
+            // Ein Vorgang hört das Event, mit dem er beginnt, und die seiner Beteiligten; Ablehnungen stehen nicht im Log, sie kommen als Antwort.
+            foreach (var v in Vertragsassemblies.Typen(context.Compilation).Where(Vorgangsform.IstVorgang).Select(Vorgangsform.Lies).Where(v => v.Fehler.Count == 0))
+                foreach (var e in v.Zeilen.SelectMany(z => z.Wenn).Where(e => !Vorgangsform.IstHinweis(e))) eintraege.Add((e, VorgangKind + v.Typ.Name, true));
 
             // Die Uhr: eine gesetzte Frist kann sofort fällig sein — sie wartet nicht auf ihren Takt.
             if (context.Compilation.GetTypeByMetadataName(FristGesetzt) is { } frist) eintraege.Add((frist, UhrKind, true));

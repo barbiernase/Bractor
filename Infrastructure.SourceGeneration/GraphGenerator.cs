@@ -90,6 +90,13 @@ namespace Infrastructure.SourceGeneration
             }
             sb.AppendLine("        };");
             sb.AppendLine("    }");
+            sb.AppendLine();
+            // Die VORGÄNGE (docs/04 §4.4a): ihren Plan trägt jeder selbst (VorgangGenerator im Projekt der Vorgänge), hier stehen sie nur beisammen.
+            var vorgaenge = Vertragsassemblies.Typen(c).Where(Vorgangsform.IstVorgang).OrderBy(t => t.Name, System.StringComparer.Ordinal).Where(t => Vorgangsform.Lies(t).Fehler.Count == 0);
+            sb.AppendLine("    public static class GeneratedVorgaenge");
+            sb.AppendLine("    {");
+            sb.AppendLine($"        public static readonly IReadOnlyList<global::Abstractions.Vorgangsplan> Alle = new global::Abstractions.Vorgangsplan[] {{ {string.Join(", ", vorgaenge.Select(t => T(t) + ".Plan"))} }};");
+            sb.AppendLine("    }");
             sb.AppendLine("}");
             context.AddSource("GeneratedGraphen.g.cs", sb.ToString());
         }

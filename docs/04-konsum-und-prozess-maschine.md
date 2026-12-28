@@ -302,7 +302,7 @@ Event (eine Antwort), `TTarget` ein Command (CQRS121); ein Graph nennt eine Übe
   Command ohne Ziel gibt es an den Kopf genau eines Graphen. Ein Ausgang eines laufenden Katalog-Graphen ohne Empfänger ist CQRS120.
 - **Event („wenn X, dann Y“):** nimmt eine Übersetzung ein Event, dann **jedes** dieses Typs, gleich, wer es ausgelöst hat — aus dem Log
   (`Infrastructure/Uebersetzer`): je Übersetzung ein Übersetzer (Kind `uebersetzer-<Name>`, eine Adresse), geweckt am Commit und vom Takt, in der
-  Reihenfolge des Logs bis zum Horizont. Die Position (`cqrs_uebersetzer`) rückt erst vor, wenn der Command entschieden ist; seine Id kommt aus
+  Reihenfolge des Logs bis zum Horizont. Die Position (`cqrs_leser`) rückt erst vor, wenn der Command entschieden ist; seine Id kommt aus
   Übersetzung und Event, nach einem Absturz wirkt er deshalb einmal. Sie beginnt am Ende des Logs, wie es bei ihrer Inbetriebnahme steht. Lässt sich ein
   Event nicht übersetzen, wird es als Dead-Letter vermerkt und übergangen. Der Akteur der Kette reist mit. Braucht sie die Id des Aggregats, an dem das Event
   geschah, nimmt ihr Konstruktor dahinter die `Herkunft` (`h.Id<T>()`). Kein Decide gibt das Event aus: CQRS123. Hört zugleich ein Client dasselbe Event
@@ -434,6 +434,34 @@ legt er sie dem Rechnungsprüfer vor — `LegeRechnungZurPruefungVor`, auf das F
 `ImportAngefordert` von einem Akteur, `Importlauf` als Strom), die **Merkmalbildung** (`Merkmalsbildung` → `Merkmal` gabelt zu `Ausreisserpruefung`
 und `Schaetzer`, der Zustand hat), der **Nachschubablauf** (`Nachschub`, Kopf `Unterschritten`), der **Verteilungsablauf** und die **Zubuchung**
 (Je und Sammeln, §4.5). Kein `Decide` gibt einen Command ohne Ziel aus; was danach geschieht, stößt ein Client an.
+
+## 4.4a Vorgänge (Prozessmanager)
+
+Ein **Vorgang** (`partial class … : IVorgang` in `<Wurzel>.Vorgaenge`) steht über den Aggregaten und definiert nur: `Start(Event)` beginnt einen, `Auf(Event, …)` sagt, was danach
+hinausgeht, `Fertig` und `Abbruch` beenden ihn. Kein State, kein `if`, keine Frist, kein Command an ihn; was gezählt, gewählt oder befristet werden muss, entscheidet ein Aggregat.
+
+```csharp
+public sealed partial class Nachtraining(Nachtraining.Werte werte) : IVorgang
+{
+    public Schritt<StarteTraining, BricheTrainingAb> Start(DatensatzEingefroren e)            // hinaus, und was, falls es zurückgeht
+        => (new(Neu<Trainingslauf>(), IdAus<Datensatz, DatensatzEingefroren>(), e.Version, werte.Hyperparameter), new(Neu<Trainingslauf>()));
+    public Abbruch Auf(TrainingGescheitert e) => new();
+    public sealed record Werte(Hyperparameter Hyperparameter);                                 // legt die Umgebung fest: vorgaenge/Nachtraining.json
+}
+```
+
+- **Generator:** `VorgangGenerator` (im Projekt der Vorgänge) schreibt `Neu<T>()`, `IdAus<T, TEvent>()` und den `Vorgangsplan`; `GeneratedVorgaenge` sammelt sie, der Weckplan nennt ihre Events.
+  Regeln: Form (CQRS127), genau ein Start mit einem Event aus dem Log (CQRS128), das Zurück geht an dasselbe Aggregat (CQRS129), er merkt sich nichts (CQRS130), jedes gehörte Event gibt ein
+  Decide aus (CQRS131).
+- **Laufzeit** (`Infrastructure/Vorgaenge`): je Vorgangsklasse ein Leser des Logs (`vorgang-<Name>`, eine Adresse, ab Inbetriebnahme), je Start-Event ein virtueller Actor (`vorgangslauf-<Name>`,
+  Identität = Kennung aus Vorgang und Start-Event). Er lauscht nur den Beteiligten: dem Aggregat des Start-Events und denen, die er gerufen hat, je ab dem Stand davor (`cqrs_vorgang`,
+  `cqrs_vorgang_beteiligt`: nur zum Finden).
+- **Sein Verlauf steht in einem eigenen Stream** als Einträge des Rahmens (`VorgangBegonnen`, `…Gehoert`, `…Schritt`, `…Entschieden`, `…Rueckweg`, `…Beendet`). Erst ins Log, dann hinaus: Nach einem
+  Absturz geht derselbe Command mit derselben Id noch einmal hinaus und wirkt einmal. Eine Ablehnung steht in keinem Log, sie wird dort mit ihrem Inhalt vermerkt.
+- **Zurück:** Eine Ablehnung ohne eigenes `Auf` heißt Abbruch. Ist alles Hinausgegangene entschieden, gehen die Rück-Commands einzeln hinaus, der letzte Schritt zuerst; Abgelehntes wird übergangen. Lehnt ein
+  Aggregat das Zurück ab oder scheitert etwas hinter `KeinZurueck`, endet er **in Klärung**. Ein Aggregat muss seinen Rück-Command deshalb immer annehmen können, auch wenn nichts mehr zu tun ist (`yield break`).
+- Braucht er `Werte` und die Umgebung nennt keine, läuft er dort nicht (Meldung beim Start).
+- **Offen:** Sein Ende ist noch kein Event, das Projektionen oder andere Vorgänge hören; laufende Vorgänge bei einem neuen Stand; Klärung bedienen.
 
 ## 4.5 Abläufe: Aggregat, Graph und Frist
 

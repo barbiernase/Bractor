@@ -66,6 +66,7 @@ public static class CqrsUmgebungExtensions
             o.CommandTimeoutSeconds = u.EventStore.BefehlsTimeoutSekunden;
             o.Einzelknoten = u.Einzelknoten;
             o.Rechner = u.DieserRechner;
+            o.Vorgaenge = u.Vorgaenge;
             o.ClusterName = u.Cluster.Name;
             o.ConsulAddress = u.Cluster.Consul;
             o.AdvertisedHost = u.Adresse(u.DieserRechner);

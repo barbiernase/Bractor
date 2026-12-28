@@ -57,6 +57,7 @@ namespace Infrastructure.SourceGeneration
             sb.AppendLine($"        public {K}ITechnikTabelle Technik {{ get; }} = new TechnikTabelle();");
             sb.AppendLine($"        public {K}IAggregatTabelle Aggregate {{ get; }} = new AggregatTabelle();");
             sb.AppendLine("        public IReadOnlyDictionary<Type, global::Infrastructure.Wecken.Weckziel[]> Weckplan => global::Infrastructure.Wecken.GeneratedWeckplan.Plan;");
+            sb.AppendLine("        public IReadOnlyList<Vorgangsplan> Vorgaenge => global::Infrastructure.Funktionen.GeneratedVorgaenge.Alle;");
             sb.AppendLine("        public IReadOnlyList<Type> QueryTypen => global::Infrastructure.Projections.Generated.GeneratedQueryDienst.SupportedQueryTypes;");
             sb.AppendLine("        public IReadOnlyDictionary<Type, global::Infrastructure.Projections.Rueckblickeintrag[]> Rueckblick => global::Infrastructure.Projections.Generated.GeneratedProjektionen.Rueckblick;");
             sb.AppendLine("        public global::Cqrs.Leitung.INutzlastTabelle? Nutzlast => " + (nutzlast != null

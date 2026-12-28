@@ -427,7 +427,7 @@ public abstract class AggregateActorBase<TState> : RahmenActor
         {
             var alle = Entscheidungsausgabe.NurEvents(env.Payload, _handler!.HandleCommand(env.Payload));
             long version = _state!.Version;
-            m.Beende(schritt, _id, _state, alle.Select(e => new Hinaus(e, e is ITransientEvent ? null : ++version)).ToList());
+            m.Beende(schritt, _id, _state, alle.Select(e => e is ITransientEvent ? new Hinaus(e, CommandId: env.CommandId) : new Hinaus(e, ++version)).ToList());
             return alle;
         }
         catch (Exception e)

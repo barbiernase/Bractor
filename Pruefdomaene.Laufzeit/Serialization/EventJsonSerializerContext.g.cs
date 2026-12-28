@@ -28,6 +28,14 @@ namespace Infrastructure.Serialization;
     })]
 // ── Framework: die Frist eines Aggregats (Uhr) ──
 [JsonSerializable(typeof(Abstractions.FristGesetzt))]
+// ── Framework: der Verlauf eines Vorgangs ──
+[JsonSerializable(typeof(Abstractions.VorgangBegonnen))]
+[JsonSerializable(typeof(Abstractions.VorgangGehoert))]
+[JsonSerializable(typeof(Abstractions.VorgangSchritt))]
+[JsonSerializable(typeof(Abstractions.VorgangEntschieden))]
+[JsonSerializable(typeof(Abstractions.VorgangGrenze))]
+[JsonSerializable(typeof(Abstractions.VorgangRueckweg))]
+[JsonSerializable(typeof(Abstractions.VorgangBeendet))]
 // ── Domänen-Events (Domain.*, persistierbar) und Zustände der Funktionen (IZustand<T>) (gescannt) ──
 [JsonSerializable(typeof(global::Pruefdomaene.Abrechnung.GutschriftGebucht))]
 [JsonSerializable(typeof(global::Pruefdomaene.Abrechnung.MahnungVermerkt))]

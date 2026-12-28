@@ -30,7 +30,7 @@ public sealed partial class Bau(string solution, string ablage)
     private readonly SemaphoreSlim _einer = new(1);
 
     [GeneratedRegex(@"^\s*(.+?)\((\d+),(\d+)\): error (\w+): (.+?)(?: \[[^\]]*\])?$", RegexOptions.Multiline)] private static partial Regex Meldung();
-    [GeneratedRegex(@"(decide|apply|uebersetzung)@([^@/\\]+)(?:@([^@/\\]+))?$")] private static partial Regex MarkeAmEnde();
+    [GeneratedRegex(@"(decide|apply|uebersetzung|vorgang)@([^@/\\]+)(?:@([^@/\\]+))?$")] private static partial Regex MarkeAmEnde();
     [GeneratedRegex(@"^(Commands|Events|Queries|Responses|ValueObjects|Enums)\.cs$")] private static partial Regex Nachrichtendatei();
 
     /// <summary>Die Id einer Karte als Dateiname für <c>#line</c>; ein Doppelpunkt darin verwirrte die Fehlerausgabe von MSBuild.</summary>
@@ -45,6 +45,9 @@ public sealed partial class Bau(string solution, string ablage)
     public IReadOnlyDictionary<string, string[]> Akteure(string stand) => JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(Path.Combine(Staende, stand, "akteure.json")))!;
 
     public static string Fassung(string modell) => Hash(modell);
+
+    /// <summary>Die Werte je Vorgang, mit denen Läufe dieses Stands laufen.</summary>
+    public IReadOnlyDictionary<string, JsonObject> Vorgangswerte(string stand) => JsonSerializer.Deserialize<Dictionary<string, JsonObject>>(Text(Path.Combine(Staende, stand, "vorgaenge.json")) ?? "{}")!;
 
     /// <param name="erwartet">Die Fassung, auf der die Änderung aufsetzt; liegt inzwischen eine andere hier, geschieht nichts und es kommt null zurück.</param>
     /// <param name="gebraucht">Stände, aus denen noch Testläufe laufen könnten; sie bleiben liegen.</param>
@@ -68,7 +71,7 @@ public sealed partial class Bau(string solution, string ablage)
         var e = Erzeuger.Erzeuge(m, await WissenAsync(commit, ct));
 
         // Der Stand ist, was gebaut wird — nicht, was im Modell steht: eine verschobene Karte oder ein Vorgang, den dieser Stand noch nicht erzeugt, ergibt denselben.
-        var stand = Hash(commit + "\n" + string.Join('\n', e.Dateien.Select(d => d.Key + "\n" + d.Value)));
+        var stand = Hash(commit + "\n" + string.Join('\n', e.Dateien.Select(d => d.Key + "\n" + d.Value)) + JsonSerializer.Serialize(e.Vorgangswerte, Json));
         var alt = Bloecke(AktuellerStand);
         var neu = e.Bloecke.ToDictionary(b => b.Key, b => Hash(b.Value));
         var geaendert = neu.Where(b => alt.GetValueOrDefault(b.Key) != b.Value).Select(b => b.Key).Concat(alt.Keys.Where(k => !neu.ContainsKey(k)).Select(k => "−" + k)).Order(StringComparer.Ordinal).ToList();
@@ -81,13 +84,14 @@ public sealed partial class Bau(string solution, string ablage)
 
         LegeModell(e, commit);
         var r = await LaufeAsync("dotnet", ["build", "Host.Grpc/Host.Grpc.csproj", "-v", "q", "--nologo", "-clp:NoSummary", "-p:PreferredUILang=de"], Kopie, ct);
-        if (r.Code != 0) return new(false, true, Zeit(), AktuellerStand, geaendert, e.Unbekannt, FehlerAus(r.Ausgabe));
+        if (r.Code != 0) return new(false, true, Zeit(), AktuellerStand, geaendert, e.Unbekannt, FehlerAus(r.Ausgabe, e.Bloecke.Keys));
 
         var ziel = Path.Combine(Staende, stand);
         var halb = ziel + ".halb";
         if (Directory.Exists(halb)) Directory.Delete(halb, true);
         KopiereOrdner(Path.Combine(Kopie, "Host.Grpc", "bin", "Debug", "net9.0"), Path.Combine(halb, "host"));
         File.WriteAllText(Path.Combine(halb, "akteure.json"), JsonSerializer.Serialize(e.Akteure, Json));
+        File.WriteAllText(Path.Combine(halb, "vorgaenge.json"), JsonSerializer.Serialize(e.Vorgangswerte, Json));
         File.WriteAllText(Path.Combine(halb, "bloecke.json"), JsonSerializer.Serialize(neu, Json));
         Directory.Move(halb, ziel);
         Schreibe(Path.Combine(ablage, "stand"), stand);
@@ -128,6 +132,9 @@ public sealed partial class Bau(string solution, string ablage)
             File.Copy(von, nach, true);
             File.SetLastWriteTimeUtc(nach, DateTime.UtcNow);          // git archive trägt die Zeit des Commits; dotnet soll sehen, dass sie neu ist
         }
+        // Die Artefakte des Codegens (domain.proto, Serialization) sind eingecheckt und eben zurückgesetzt: er muss sie für das Modell neu schreiben.
+        var codegen = Path.Combine(Kopie, "Cqrs.Codegen", "bin");
+        foreach (var f in Directory.Exists(codegen) ? Directory.GetFiles(codegen, "cqrs-codegen.*.hash", SearchOption.AllDirectories) : []) File.Delete(f);
         File.WriteAllText(Path.Combine(Kopie, ".dateien"), string.Join('\n', soll.Order(StringComparer.Ordinal)));
         File.WriteAllText(Path.Combine(Kopie, ".commit"), commit);
         Directory.Delete(frisch, true);
@@ -177,8 +184,10 @@ public sealed partial class Bau(string solution, string ablage)
 
     // ── Der Compiler ──
 
-    private IReadOnlyList<Fehler> FehlerAus(string ausgabe)
+    private IReadOnlyList<Fehler> FehlerAus(string ausgabe, IEnumerable<string> karten)
     {
+        // Eine Regel über das Gesamtbild kennt keinen Ort, nennt aber zuerst den Namen des Bausteins.
+        string? Karte(string text) => Regex.Match(text, @"^'(\w+)'") is { Success: true } m ? karten.FirstOrDefault(k => k is not null && k[(k.IndexOf(':') + 1)..] == m.Groups[1].Value) : null;
         var l = Meldung().Matches(ausgabe).Select(m =>
         {
             var (ort, zeile, code, text) = (m.Groups[1].Value, int.Parse(m.Groups[2].Value), m.Groups[4].Value, m.Groups[5].Value.Trim());
@@ -188,7 +197,7 @@ public sealed partial class Bau(string solution, string ablage)
         }).Where(f => f.Code != "MSB6006").Distinct().ToList();
         // Ein Analyzer meldet manchmal ohne Ort („CSC : error CQRS…“).
         foreach (var z in ausgabe.Split('\n').Where(z => z.Contains(": error CQRS") && !Meldung().IsMatch(z)))
-            if (Regex.Match(z, @"error (CQRS\d+): (.+?)(?: \[[^\]]*\])?\s*$") is { Success: true } c && l.All(f => f.Text != c.Groups[2].Value)) l.Add(new(null, null, 0, c.Groups[1].Value, c.Groups[2].Value));
+            if (Regex.Match(z, @"error (CQRS\d+): (.+?)(?: \[[^\]]*\])?\s*$") is { Success: true } c && l.All(f => f.Text != c.Groups[2].Value)) l.Add(new(Karte(c.Groups[2].Value), null, 0, c.Groups[1].Value, c.Groups[2].Value));
         return l.Count > 0 ? l : [new(null, null, 0, "", string.Join('\n', ausgabe.Split('\n').Where(z => z.Contains("error")).DefaultIfEmpty(ausgabe).Take(5)))];
     }
 

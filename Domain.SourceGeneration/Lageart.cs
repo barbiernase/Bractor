@@ -65,6 +65,7 @@ internal sealed class Lageart
         }
         if (Hat(t, "IState")) return Projektstruktur.Primitive.Aggregat;
         if (Infrastructure.SourceGeneration.Uebersetzungsform.Marker(t) is not null) return Projektstruktur.Primitive.Uebersetzung;
+        if (Hat(t, "IVorgang")) return Projektstruktur.Primitive.Vorgang;
         if (Hat(t, "IMeldung")) return Projektstruktur.Primitive.Meldung;
         if (Hat(t, "IAggregatCommand")) return Projektstruktur.Primitive.Command;
         // Ein Command ohne Ziel geht an einen Knoten bzw. den Kopf eines Graphen (ein Decide gibt keinen aus, CQRS114): er liegt bei den Abläufen.

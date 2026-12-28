@@ -17,7 +17,7 @@ public enum Nachrichtenart { Command, Event, Hinweis, Frist }
 /// <summary><c>Offen</c> bleibt stehen, wenn der Prozess mitten im Block endete.</summary>
 public enum Ergebnis { Offen, Fertig, Doppelt, Fehler }
 
-/// <summary>Was ein Block hinausgibt; ein Event mit seiner Version im Log, ein Command mit seiner Id (daran erkennt ihn der nächste Block).</summary>
+/// <summary>Was ein Block hinausgibt; ein Event mit seiner Version im Log, ein Command mit seiner Id (daran erkennt ihn der nächste Block), eine Ablehnung mit der des abgelehnten.</summary>
 public readonly record struct Hinaus(object Nachricht, long? Version = null, Guid? CommandId = null);
 
 /// <summary>
@@ -37,7 +37,7 @@ public sealed class Mitschrift
     internal sealed record Marke(TaskCompletionSource Da) : Zeile;
 
     private readonly Channel<Zeile> _zeilen = Channel.CreateUnbounded<Zeile>(new UnboundedChannelOptions { SingleReader = true });
-    private readonly ConcurrentDictionary<Guid, long> _commands = new();
+    private readonly ConcurrentDictionary<Guid, long> _commands = new(), _ablehnungen = new();
     private readonly ConcurrentDictionary<(Guid, long), long> _events = new();
     private long _nachricht, _schritt;
 
@@ -58,6 +58,9 @@ public sealed class Mitschrift
     /// <summary>Die Nummer eines Events nach seiner Stelle im Log; 0, wenn es vor der Mitschrift entstand.</summary>
     public long Event(Guid strom, long version) => _events.GetValueOrDefault((strom, version));
 
+    /// <summary>Die Nummer der Ablehnung dieses Commands; 0, wenn keine mitgeschrieben ist.</summary>
+    public long Ablehnung(Guid commandId) => _ablehnungen.GetValueOrDefault(commandId);
+
     public long Beginne(string block, Guid? exemplar, long[] eingang, object? stand)
     {
         var nr = Interlocked.Increment(ref _schritt);
@@ -71,7 +74,7 @@ public sealed class Mitschrift
         {
             var nr = Neu(h.Nachricht, schritt, null, h.Version is null ? null : strom, h.Version);
             if (h.Version is { } v && strom is { } s) _events[(s, v)] = nr;
-            if (h.CommandId is { } id) _commands[id] = nr;
+            if (h.CommandId is { } id) (h.Nachricht is ITransientEvent ? _ablehnungen : _commands)[id] = nr;
         }
         _zeilen.Writer.TryWrite(new Ende(schritt, Json(stand), ergebnis, fehler));
     }

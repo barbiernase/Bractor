@@ -33,6 +33,9 @@ public interface IAnwendung
     /// <summary>Der Weckplan (GeneratedWeckplan): Event-Typ → wen ein Commit weckt (docs/03 §3.5).</summary>
     IReadOnlyDictionary<Type, Infrastructure.Wecken.Weckziel[]> Weckplan { get; }
 
+    /// <summary>Die Vorgänge (Prozessmanager, docs/04 §4.4a).</summary>
+    IReadOnlyList<Vorgangsplan> Vorgaenge => [];
+
     /// <summary>Die Query-Typen, die die Leseseite bedient (leer ohne Leseseite).</summary>
     IReadOnlyList<Type> QueryTypen { get; }
     /// <summary>

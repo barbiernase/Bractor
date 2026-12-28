@@ -111,6 +111,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Modellbau", "Modellbau\Mode
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Host.Editor", "Host.Editor\Host.Editor.csproj", "{EA3EFE60-2E98-40F5-A683-7834D2CEED1F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Domain.Vorgaenge", "Domain.Vorgaenge\Domain.Vorgaenge.csproj", "{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -769,6 +771,18 @@ Global
 		{EA3EFE60-2E98-40F5-A683-7834D2CEED1F}.Release|x64.Build.0 = Release|Any CPU
 		{EA3EFE60-2E98-40F5-A683-7834D2CEED1F}.Release|x86.ActiveCfg = Release|Any CPU
 		{EA3EFE60-2E98-40F5-A683-7834D2CEED1F}.Release|x86.Build.0 = Release|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Debug|x64.Build.0 = Debug|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Debug|x86.Build.0 = Debug|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Release|x64.ActiveCfg = Release|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Release|x64.Build.0 = Release|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Release|x86.ActiveCfg = Release|Any CPU
+		{0B3139FE-A518-4DA8-B1CF-3D142020DF5C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

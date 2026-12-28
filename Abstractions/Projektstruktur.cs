@@ -33,6 +33,8 @@ static class Projektstruktur
         /// <summary><c>&lt;Wurzel&gt;.Uebersetzungen</c>: die Übersetzungen (<c>ITranslate&lt;TSource, TTarget&gt;</c>) — die eine Naht zwischen Katalogen und
         /// Domäne (docs/07 §7.2). Sie referenziert die Schreibseite und die Kataloge, deren Graphen sie bindet; so bleibt die Domäne rein.</summary>
         Uebersetzungen,
+        /// <summary><c>&lt;Wurzel&gt;.Vorgaenge</c>: die Vorgänge (<c>IVorgang</c>, docs/04 §4.4a), je einer eine Datei. Sie kennen die Aggregate, die Aggregate nie sie; keinen Katalog.</summary>
+        Vorgaenge,
         /// <summary><c>&lt;Wurzel&gt;.Akteure</c>: Akteure und Clients — der äußerste Ring.</summary>
         Akteure,
         /// <summary><c>&lt;Wurzel&gt;.Infrastructure</c>: Store-Implementierungen.</summary>
@@ -76,6 +78,8 @@ static class Projektstruktur
         /// <summary>Eine Übersetzung (<c>class …(…) : ITranslate&lt;TSource, TTarget&gt;</c>): bei den Übersetzungen der Anwendung, in <c>Uebersetzungen.cs</c>
         /// — sie macht einen Graphen aus einem Katalog domänenspezifisch (docs/07 §7.2).</summary>
         Uebersetzung,
+        /// <summary>Ein Vorgang (<c>partial class … : IVorgang</c>): bei den Vorgängen der Anwendung, in eigener Datei.</summary>
+        Vorgang,
         /// <summary>Technik hinter einer Funktion (ohne Marker: was der Konstruktor einer Funktion nimmt, und ihre Umsetzungen) — im Katalog,
         /// je Typ eine eigene Datei.</summary>
         Technik,
@@ -109,6 +113,9 @@ static class Projektstruktur
     /// <summary>Der Ordner der Instanzen von Funktionen ohne Eingang in einer Umgebung: je Instanz <c>&lt;instanz&gt;.json</c> — welche Funktion auf welchem
     /// Rechner mit welchem Token und welchen Werten läuft.</summary>
     public const string FunktionenOrdner = "funktionen";
+
+    /// <summary>Der Ordner der Werte je Vorgang in einer Umgebung: <c>&lt;Vorgang&gt;.json</c>, je Feld seines Records <c>Werte</c> eines.</summary>
+    public const string VorgaengeOrdner = "vorgaenge";
 
     /// <summary>Das Projekt, dessen Host die Werkbank baut und startet (⟳).</summary>
     public const string ServerHost = "Host.Grpc";
@@ -157,6 +164,8 @@ static class Projektstruktur
             new[] { "ReadModels.cs", "Queries.cs", "Responses.cs", "Enums.cs" }),
         new Eintrag(Rolle.Uebersetzungen, ".Uebersetzungen", true, new[] { Rolle.Schreibseite },
             new[] { "Uebersetzungen.cs" }),
+        new Eintrag(Rolle.Vorgaenge, ".Vorgaenge", false, new[] { Rolle.Schreibseite },
+            new string[0]),
         new Eintrag(Rolle.Akteure, ".Akteure", false, new[] { Rolle.Schreibseite, Rolle.Leseseite, Rolle.Uebersetzungen },
             new[] { "Akteure.cs", "Clients.cs", "Apps.cs" }),
         new Eintrag(Rolle.Speicher, ".Infrastructure", true, new[] { Rolle.Schreibseite, Rolle.Leseseite },
@@ -164,7 +173,7 @@ static class Projektstruktur
         new Eintrag(Rolle.Leitung, ".Leitung", false, new[] { Rolle.Schreibseite, Rolle.Leseseite, Rolle.Uebersetzungen },
             new string[0], nurGeneriert: true),
         new Eintrag(Rolle.Komposition, ".Laufzeit", false,
-            new[] { Rolle.Schreibseite, Rolle.Leseseite, Rolle.Uebersetzungen, Rolle.Akteure, Rolle.Speicher, Rolle.Leitung },
+            new[] { Rolle.Schreibseite, Rolle.Leseseite, Rolle.Uebersetzungen, Rolle.Vorgaenge, Rolle.Akteure, Rolle.Speicher, Rolle.Leitung },
             new string[0], nurGeneriert: true),
     };
 
@@ -266,6 +275,8 @@ static class Projektstruktur
                 return new[] { Rolle.Schreibseite, Rolle.Katalog };
             case Primitive.Uebersetzung:
                 return new[] { Rolle.Uebersetzungen };
+            case Primitive.Vorgang:
+                return new[] { Rolle.Vorgaenge };
             case Primitive.StoreFaehigkeit:
                 // Eine Fähigkeit deklariert die Leseseite für ihre Projektionen und Reader — oder ein Katalog für seine Funktionen (mit seinen eigenen
                 //   Typen); umgesetzt wird sie im Speicher der Anwendung (docs/07 §7.2).
