@@ -7,14 +7,17 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Abstractions;
-using Domain.Laufzeit;
 using Infrastructure.Testlauf;
+using Modellbau;
 using Npgsql;
 
-namespace Host.Testlauf;
+namespace Host.Editor;
 
-/// <summary>Die Testläufe: je Lauf ein Ordner (seine Umgebung, das Protokoll des Hosts) und eine Datenbank gleichen Namens. Es läuft höchstens ein Host zugleich.</summary>
-public sealed partial class Laeufe(string ablage)
+/// <summary>
+/// Die Testläufe: je Lauf ein Ordner (seine Umgebung, das Protokoll des Hosts) und eine Datenbank gleichen Namens. Ein Lauf läuft immer aus dem Stand, mit dem er entstand (<see cref="Bau"/>).
+/// Es läuft höchstens ein Host zugleich.
+/// </summary>
+public sealed partial class Laeufe(string ablage, Bau bau)
 {
     public sealed class Unbekannt(string lauf) : Exception($"Den Testlauf {lauf} gibt es nicht.");
     private sealed record Lauf(Process Prozess, int Port, StreamWriter Protokoll);
@@ -31,20 +34,23 @@ public sealed partial class Laeufe(string ablage)
     private static int Nummer(string lauf) => int.Parse(lauf["testlauf_".Length..]);
 
     public IEnumerable<object> Alle() => !Directory.Exists(ablage) ? [] : Directory.GetDirectories(ablage).Select(d => Path.GetFileName(d)!).Where(n => Name().IsMatch(n))
-        .OrderByDescending(Nummer).Select(n => new { name = n, laeuft = _hosts.ContainsKey(n), seit = Directory.GetCreationTimeUtc(Path.Combine(ablage, n)) });
+        .OrderByDescending(Nummer).Select(n => new { name = n, laeuft = _hosts.ContainsKey(n), stand = Stand(n), seit = Directory.GetCreationTimeUtc(Path.Combine(ablage, n)) });
 
-    public static IReadOnlyDictionary<string, string[]> Akteure() => GeneratedAnwendung.Instanz.Akteure.Rechte
-        .ToDictionary(r => r.Key, r => r.Value.Commands.Select(t => t.Name).Order(StringComparer.Ordinal).ToArray());
+    private string? Stand(string lauf) => Path.Combine(ablage, lauf, "stand") is var p && File.Exists(p) ? File.ReadAllText(p) : null;
+    /// <summary>Die Stände, die noch ein Lauf braucht.</summary>
+    public IReadOnlySet<string> Staende() => Directory.Exists(ablage) ? Directory.GetDirectories(ablage).Select(d => Stand(Path.GetFileName(d)!)).OfType<string>().ToHashSet() : new HashSet<string>();
 
     public async Task<object> NeuAsync(CancellationToken ct)
     {
         await _einer.WaitAsync(ct);
         try
         {
+            var stand = bau.AktuellerStand ?? throw new InvalidOperationException("Es gibt noch keinen gebauten Stand: erst das Modell schicken (POST /modell).");
             Directory.CreateDirectory(ablage);
             var da = Directory.GetDirectories(ablage).Select(d => Path.GetFileName(d)!).Concat(await DatenbankenAsync(ct)).Where(n => Name().IsMatch(n)).Select(Nummer);
             var lauf = $"testlauf_{da.DefaultIfEmpty(0).Max() + 1}";
-            await SchreibeUmgebungAsync(Path.Combine(ablage, lauf), lauf, ct);
+            await SchreibeUmgebungAsync(Path.Combine(ablage, lauf), lauf, bau.Akteure(stand).Keys, ct);
+            await File.WriteAllTextAsync(Path.Combine(ablage, lauf, "stand"), stand, ct);
             await StarteAsync(lauf, ct);
             return new { name = lauf };
         }
@@ -126,8 +132,8 @@ public sealed partial class Laeufe(string ablage)
     private async Task<Lauf> StarteAsync(string lauf, CancellationToken ct)
     {
         await BeendeAlleAsync();
-        var dll = Environment.GetEnvironmentVariable("TESTLAUF_HOST")
-            ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory.Replace($"{Path.DirectorySeparatorChar}Host.Testlauf{Path.DirectorySeparatorChar}", $"{Path.DirectorySeparatorChar}Host.Grpc{Path.DirectorySeparatorChar}"), "Host.Grpc.dll"));
+        var dll = bau.Host(Stand(lauf) ?? "");
+        if (!File.Exists(dll)) throw new InvalidOperationException($"{lauf} stammt aus einem Stand, den es nicht mehr gibt; ansehen geht, weiterlaufen nicht.");
         var port = FreierPort();
         var psi = new ProcessStartInfo("dotnet", $"\"{dll}\" --umgebung {lauf}")
         {
@@ -170,7 +176,7 @@ public sealed partial class Laeufe(string ablage)
     private static string Token(string akteur) => "als-" + akteur;
 
     /// <summary>Die Umgebung des Laufs: Art Sim (der Host legt die Datenbank selbst an, die Uhr lässt sich vorstellen), Mitschrift an, je Akteur ein Token.</summary>
-    private static async Task SchreibeUmgebungAsync(string ordner, string lauf, CancellationToken ct)
+    private static async Task SchreibeUmgebungAsync(string ordner, string lauf, IEnumerable<string> akteure, CancellationToken ct)
     {
         Directory.CreateDirectory(Path.Combine(ordner, "graphen"));
         var json = new JsonObject
@@ -181,7 +187,7 @@ public sealed partial class Laeufe(string ablage)
             ["Rechner"] = new JsonObject { [Rechner] = new JsonObject { ["Adresse"] = "localhost" } },
             ["Backend"] = new JsonObject { ["Rechner"] = new JsonArray(Rechner) },
             ["Transport"] = new JsonObject { ["GrpcPort"] = 0, ["EinblickPort"] = 0, ["JsonEingang"] = true },
-            ["Identitaeten"] = new JsonObject { ["Tokens"] = new JsonObject(Akteure().Keys.Select(a => KeyValuePair.Create(Token(a), (JsonNode?)a))) },
+            ["Identitaeten"] = new JsonObject { ["Tokens"] = new JsonObject(akteure.Select(a => KeyValuePair.Create(Token(a), (JsonNode?)a))) },
         };
         await File.WriteAllTextAsync(Path.Combine(ordner, "umgebung.json"), json.ToJsonString(new() { WriteIndented = true }), ct);
         var aus = Path.Combine(ordner, "aufbereitet");

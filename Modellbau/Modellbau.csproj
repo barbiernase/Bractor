@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- STUFE 1 des Erzeugens: aus dem JSON des Bractor-editors der Fachcode in den Formen der API (Decide, Apply, ITranslate …), als Unterschied zum alten Stand.
+       Stufe 2 sind die Analyzer und Generatoren der Solution: sie laufen beim Bauen der Baukopie. Kennt keine Domäne und kein Framework. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

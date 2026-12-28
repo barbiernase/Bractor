@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Die Seite des Bractor-editors: nimmt sein Modell (JSON), baut daraus Bractor (Modellbau) und lässt Testläufe laufen. Nur lokal; die einzige Schnittstelle, die der Editor kennt. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Modellbau\Modellbau.csproj" />
+    <ProjectReference Include="..\Infrastructure\Infrastructure.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>
