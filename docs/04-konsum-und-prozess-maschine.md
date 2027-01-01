@@ -676,7 +676,11 @@ Das Format steht an einer Stelle (`Abstractions/Spur/WirkerId.cs`), den Weg eine
 **Mitschrift eines Testlaufs** (`Infrastructure/Testlauf/Mitschrift.cs`, nur Sim mit `Umgebung:Mitschrift`): jede Nachricht (`<schema>.nachricht`) und jeder Aufruf
 eines Blocks samt Stand am Eingang und am Ausgang (`<schema>.schritt`), vollständig, anders als die Hinweise der Spur. Nummern und JSON entstehen beim Aufruf, geschrieben
 wird dahinter; `GET /einblick/aufzeichnung` wartet, bis alles steht, und gibt sie als JSON. Der Bractor-editor spielt sie ab wie ein Debugger, das Backend hält nie an.
-Heute schreiben Decide, Apply, die Übersetzer und die Uhr mit; ein Command, den ein noch nicht mitgeschriebener Block schickt, steht mit seinem Absender als „von draußen“ darin. Stände stehen
+Es schreiben mit: Decide und Apply, Übersetzer, Uhr, Vorgänge, die Funktionen der Graphen, Projektionen und Reader. Eine **Projektion** ist je `Auf` ein Schritt
+(`projektion:<Typ>/<Event>`, ein Bündel `<Event>+<Event>`); sein Stand sind die Zeilen, die es änderte (`<Read-Model>/<Id>`, vorher und nachher, `null` = gibt es nicht). Weil sie nur puffert, entsteht
+der Schritt erst mit dem Commit des Batches; ein verworfener Batch steht nicht darin, ein geparkter Stream mit seinem Fehler. Die Zeilen nennt der `MartenStore` seinem `IZeilenzeugen`; Stores der
+Klassen 2 und 3 haben keinen, dort bleibt der Stand leer. Ein **Reader** (`reader:<Typ>/<Query>`) hat keinen Stand, eine Frage an ein Aggregat steht unter `decide:<Aggregat>/<Query>` mit dessen
+Zustand; `Frage` und `Antwort` sind eigene Arten von Nachrichten. Stände stehen
 nicht im generierten JSON-Kontext, für sie gilt derselbe Rückfall wie bei den Snapshots. Test: `Verhalten.Tests/MitschriftTests.cs`.
 
 ## 4.10 Offen
