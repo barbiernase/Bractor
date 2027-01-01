@@ -64,4 +64,7 @@ public static class Projektionsvertrag
 
     /// <summary>Der Wirker einer Projektion in der Spur und der Bereich ihrer <c>Herkunft</c>.</summary>
     public static string Wirker(string projektion) => "projektion:" + projektion;
+
+    /// <summary>Die Frage eines Readers in der Mitschrift eines Testlaufs; er schreibt nichts ins Log.</summary>
+    public static string ReaderWirker(string reader, string query) => "reader:" + reader + "/" + query;
 }

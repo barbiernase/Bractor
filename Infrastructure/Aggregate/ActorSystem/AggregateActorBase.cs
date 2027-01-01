@@ -201,7 +201,8 @@ public abstract class AggregateActorBase<TState> : RahmenActor
         try
         {
             if (!_initialized) await InitializeAsync();
-            return new AggregatAntwort(_handler!.Frage(frage.Query), _state!.Version);
+            var antwort = await Mitschrift.BeantworteAsync(WirkerId.FuerDecide(typeof(TState).Name, frage.Query.GetType().Name), frage.Query, () => Task.FromResult(_handler!.Frage(frage.Query)), _id, () => _state);
+            return new AggregatAntwort(antwort, _state!.Version);
         }
         catch (Exception ex)
         {

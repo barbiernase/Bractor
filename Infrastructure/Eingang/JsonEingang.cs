@@ -110,6 +110,7 @@ public static class JsonEingang
                 return Results.Json(new { ok = false, fehler = $"{typ!.Name} beantwortet kein Reader und kein Aggregat des Systems" }, Json, statusCode: 400);
             try
             {
+                Testlauf.Mitschrift.Aktuell?.Gefragt((IQuery)nachricht!, akteur?.AkteurFuer(typ!) ?? akteur?.Name);
                 var antwort = await sp.GetRequiredService<IQueryDienst>().ExecuteAsync((IQuery)nachricht!);
                 // Der Stand je gezeigter Id — bei einer Frage an ein Aggregat seine Version, der OCC-Stand für den nächsten Command (docs/03 §3.2).
                 var staende = (antwort.Deps ?? []).Select(d => new { id = d.Id, aggregat = d.AggregateType, version = d.Version });

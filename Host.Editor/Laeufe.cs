@@ -68,7 +68,8 @@ public sealed partial class Laeufe(string ablage, Bau bau)
     public async Task<JsonNode> SchickeAsync(string lauf, JsonObject n, CancellationToken ct)
     {
         var host = await HostAsync(lauf, ct);
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"http://localhost:{host.Port}/eingang/command")
+        var weg = bau.Fragen(Stand(lauf) ?? "").Contains(n["typ"]?.GetValue<string>() ?? "") ? "query" : "command";
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"http://localhost:{host.Port}/eingang/{weg}")
         {
             Content = new StringContent(new JsonObject { ["typ"] = n["typ"]?.DeepClone(), ["daten"] = n["felder"]?.DeepClone() ?? new JsonObject() }.ToJsonString(), Encoding.UTF8, "application/json"),
         };

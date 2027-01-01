@@ -112,7 +112,7 @@ namespace Infrastructure.SourceGeneration
                     var lambdaAsync = f.Huelle != "" ? "async " : "";
                     var ergebnis = f.Huelle != "" ? $"(IQueryResponse){wert}" : $"Task.FromResult((IQueryResponse){wert})";
                     sb.AppendLine($"            case {Fq(f.Query)} q:");
-                    sb.AppendLine($"                return FrageAsync({listen[f]}, mindestens, {lambdaAsync}b => {ergebnis},");
+                    sb.AppendLine($"                return FrageAsync(\"{Abstractions.Projektionsvertrag.ReaderWirker(r.Typ.Name, f.Query.Name)}\", q, {listen[f]}, mindestens, {lambdaAsync}b => {ergebnis},");
                     sb.AppendLine($"                    (a, ids) => {{ {ids.Aufruf(f.Query, "q")} {AntwortIds(ids, f)} }});");
                 }
             // Eine Query an ein Aggregat (§2.6): an die Identität aus ihrem Glied Id<TAggregat> — der Stand ist exakt, „mindestens S auf v“ gilt von selbst.
@@ -127,7 +127,7 @@ namespace Infrastructure.SourceGeneration
             sb.AppendLine("        }");
             sb.AppendLine("    }");
             sb.AppendLine();
-            sb.AppendLine("    private async Task<QueryResponse<IQueryResponse>> FrageAsync(string[] projektionen, IReadOnlyList<StreamStand>? mindestens,");
+            sb.AppendLine("    private async Task<QueryResponse<IQueryResponse>> FrageAsync(string block, IQuery query, string[] projektionen, IReadOnlyList<StreamStand>? mindestens,");
             sb.AppendLine("        Func<IFaehigkeiten, Task<IQueryResponse>> frage, Action<IQueryResponse, List<Guid>> gezeigt)");
             sb.AppendLine("    {");
             sb.AppendLine("        // Read-your-writes: erst lesen, wenn die Projektionen die eigenen Writes des Clients verarbeitet haben (begrenzt).");
@@ -136,7 +136,7 @@ namespace Infrastructure.SourceGeneration
             sb.AppendLine("        IQueryResponse data;");
             sb.AppendLine("        // Ein Fähigkeits-Bereich je Query: die Store-Funktionen, die die Frage als Parameter verlangt.");
             sb.AppendLine("        using (var bereich = _faehigkeiten.Oeffne())");
-            sb.AppendLine("            data = await frage(bereich);");
+            sb.AppendLine("            data = await global::Infrastructure.Testlauf.Mitschrift.BeantworteAsync(block, query, () => frage(bereich));");
             sb.AppendLine("        // Was die Antwort zeigt: ihre Ids, die der Query und die geschriebenen Streams (auch wenn ein Objekt nicht ins Ergebnis fällt).");
             sb.AppendLine("        var ids = new List<Guid>();");
             sb.AppendLine("        gezeigt(data, ids);");

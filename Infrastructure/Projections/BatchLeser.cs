@@ -1,6 +1,7 @@
 using Abstractions;
 using Core;
 using Infrastructure.Komposition;
+using Infrastructure.Testlauf;
 using Microsoft.Extensions.Logging;
 
 namespace Infrastructure.Projections;
@@ -64,6 +65,8 @@ public sealed class BatchLeser
     private readonly Buendelblick? _buendel;
 
     private PartitionsCheckpoint? _stand;
+    /// <summary>Im Testlauf: die <c>Auf</c> des laufenden Batches.</summary>
+    private Projektionsaufrufe? _aufrufe;
     /// <summary>Die Lese-Position dieser Aktivierung (≥ der durablen): bis hierher ist jedes Event der Partition erledigt.</summary>
     private long _lese;
     /// <summary>Sequenzen jenseits der Lese-Position, die diese Aktivierung schon erledigt hat (angewandt, übersprungen, geparkt).</summary>
@@ -349,7 +352,7 @@ public sealed class BatchLeser
         long position, CancellationToken ct)
     {
         var imTeil = teil.ToHashSet();
-        _naht.Beginne(_stand!.Generation);
+        BeginneBatch();
         var neueGuards = new Dictionary<Guid, int>();
         var erledigt = new List<long>();
         var angewandt = 0;
@@ -364,8 +367,7 @@ public sealed class BatchLeser
                 if (geparkt.Contains(e.AggregateId)) continue;                                      // geparkt: übersprungen
                 if (e.AggregateVersion <= guards.GetValueOrDefault(e.AggregateId, -1)) continue;    // Guard: schon angewandt
                 aktuell = e.AggregateId;
-                _naht.Stream(e.AggregateId);
-                await _dispatch(e, ct);
+                await WendeAnAsync(e, ct);
                 neueGuards[e.AggregateId] = e.AggregateVersion;
                 angewandt++;
             }
@@ -385,6 +387,7 @@ public sealed class BatchLeser
         catch (SchreibKonfliktException ex) { return new Versuch(false, Konflikt: true, Fehler: ex); }
         catch (Exception ex) { return new Versuch(false, Fehler: ex); }
 
+        _aufrufe?.Gilt();
         foreach (var s in erledigt) if (s > _lese) _erledigt.Add(s);
         foreach (var (stream, version) in neueGuards) guards[stream] = version;
         if (neueGuards.Count > 0) _verarbeitet?.Invoke(neueGuards.Keys);
@@ -395,6 +398,7 @@ public sealed class BatchLeser
     private async Task ParkeAsync(Guid stream, IReadOnlyDictionary<Guid, int> guards, Exception fehler, HashSet<Guid> geparkt, CancellationToken ct)
     {
         if (!geparkt.Add(stream)) return;
+        _aufrufe?.Scheitert(stream, fehler.Message);
         _naechsterParkVersuch = _jetzt() + _konsum.Takt;   // der Einzelversuch kommt mit dem nächsten Poll
         var g = new GeparkterStream
         {
@@ -440,7 +444,7 @@ public sealed class BatchLeser
                 events = bis;
                 await _buendel.LadeAsync(events.Select(e => (sequenzen[e.AggregateVersion], e)), ct);
             }
-            _naht.Beginne(_stand!.Generation);
+            BeginneBatch();
             var letzte = guard;
             var n = 0;
             try
@@ -448,14 +452,14 @@ public sealed class BatchLeser
                 foreach (var e in events)
                 {
                     if (e.AggregateVersion <= guard) continue;
-                    _naht.Stream(e.AggregateId);
-                    await _dispatch(e, ct);
+                    await WendeAnAsync(e, ct);
                     letzte = e.AggregateVersion;
                     n++;
                 }
                 var ohne = Neu(_lese);
                 if (!bleibt) ohne.Geparkt = _stand.Geparkt.Where(x => x.StreamId != g.StreamId).ToList();
                 await CommitAsync(ohne, letzte > guard ? new Dictionary<Guid, int> { [g.StreamId] = letzte } : new Dictionary<Guid, int>(), ct);
+                _aufrufe?.Gilt();
                 angewandt += n;
                 if (!bleibt)
                     _logger?.LogInformation("[Konsum] {Projektion}/{Partition}: geparkter Stream {Stream} läuft wieder (bis v{Version})",
@@ -482,6 +486,18 @@ public sealed class BatchLeser
         if (position <= _lese) return;
         _lese = position;
         _erledigt.RemoveWhere(s => s <= position);
+    }
+
+    private void BeginneBatch()
+    {
+        _naht.Beginne(_stand!.Generation);
+        _aufrufe = Mitschrift.Aktuell is { } m ? new Projektionsaufrufe(m, _naht.Ziel) : null;
+    }
+
+    private Task WendeAnAsync(EventEnvelope e, CancellationToken ct)
+    {
+        _naht.Stream(e.AggregateId);
+        return _aufrufe is { } a ? a.RufeAsync(() => _dispatch(e, ct)) : _dispatch(e, ct);
     }
 
     /// <summary>Der nächste Stand: Position, die aktuell geparkten Streams, erwartete Version = die geladene.</summary>

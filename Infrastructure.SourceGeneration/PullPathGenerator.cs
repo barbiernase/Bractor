@@ -151,6 +151,9 @@ namespace Infrastructure.SourceGeneration
                     "ct" => "ct",
                     _ => $"f.Hole<{Fq(x.Typ!)}>()",
                 }));
+                // Nur im Testlauf von Belang: welches Auf gleich gerufen wird, unter der Id seiner Karte.
+                string Beginnt(Projektionsform.Auf a, string orte = "") =>
+                    $"global::Infrastructure.Testlauf.Projektionsaufrufe.Beginnt(\"{wirker}/{string.Join("+", a.Events.Select(x => x.Name))}\", e{orte}); ";
                 var einzeln = p.Aufs.Where(a => !a.IstBuendel).ToList();
                 var buendel = p.Aufs.Where(a => a.IstBuendel).ToList();
                 if (buendel.Count == 0)
@@ -160,7 +163,7 @@ namespace Infrastructure.SourceGeneration
                     sb.AppendLine("        switch (e.Payload)");
                     sb.AppendLine("        {");
                     foreach (var a in einzeln)
-                        sb.AppendLine($"            case {Fq(a.Eingang)} p: return projektion.{Abstractions.Projektionsvertrag.Auf}({Args(a, "p")});");
+                        sb.AppendLine($"            case {Fq(a.Eingang)} p: {Beginnt(a)}return projektion.{Abstractions.Projektionsvertrag.Auf}({Args(a, "p")});");
                     sb.AppendLine("            default: return Task.CompletedTask;");
                     sb.AppendLine("        }");
                     sb.AppendLine("    }");
@@ -187,14 +190,14 @@ namespace Infrastructure.SourceGeneration
                     sb.AppendLine("        switch (e.Payload)");
                     sb.AppendLine("        {");
                     foreach (var a in einzeln)
-                        sb.AppendLine($"            case {Fq(a.Eingang)} p: await projektion.{Abstractions.Projektionsvertrag.Auf}({Args(a, "p")}); break;");
+                        sb.AppendLine($"            case {Fq(a.Eingang)} p: {Beginnt(a)}await projektion.{Abstractions.Projektionsvertrag.Auf}({Args(a, "p")}); break;");
                     sb.AppendLine("        }");
                 }
                 for (var i = 0; i < buendel.Count; i++)
                 {
                     var a = buendel[i];
                     var neu = $"new {Fq(a.Eingang)}({string.Join(", ", a.Glieder.Select((g, j) => $"({Fq(g)})b{i}[{j}]"))})";
-                    sb.AppendLine($"        if (blick.Gebuendelt({i}, e) is {{ }} b{i}) await projektion.{Abstractions.Projektionsvertrag.Auf}({Args(a, neu)});");
+                    sb.AppendLine($"        if (blick.Gebuendelt({i}, e) is {{ }} b{i}) {{ {Beginnt(a, $", blick.Orte({i}, e)")}await projektion.{Abstractions.Projektionsvertrag.Auf}({Args(a, neu)}); }}");
                 }
                 sb.AppendLine("    }");
                 sb.AppendLine();

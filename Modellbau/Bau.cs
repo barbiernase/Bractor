@@ -44,6 +44,9 @@ public sealed partial class Bau(string solution, string ablage)
     public string Host(string stand) => Path.Combine(Staende, stand, "host", "Host.Grpc.dll");
     public IReadOnlyDictionary<string, string[]> Akteure(string stand) => JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(Path.Combine(Staende, stand, "akteure.json")))!;
 
+    /// <summary>Die Queries dieses Stands: Sie gehen an einen Reader oder ein Aggregat, nicht an ein Decide.</summary>
+    public IReadOnlySet<string> Fragen(string stand) => JsonSerializer.Deserialize<HashSet<string>>(Text(Path.Combine(Staende, stand, "fragen.json")) ?? "[]")!;
+
     public static string Fassung(string modell) => Hash(modell);
 
     /// <summary>Was in dieser Umgebung des Modells läuft und womit, wie es dieser Stand sagt.</summary>
@@ -92,6 +95,7 @@ public sealed partial class Bau(string solution, string ablage)
         if (Directory.Exists(halb)) Directory.Delete(halb, true);
         KopiereOrdner(Path.Combine(Kopie, "Host.Grpc", "bin", "Debug", "net9.0"), Path.Combine(halb, "host"));
         File.WriteAllText(Path.Combine(halb, "akteure.json"), JsonSerializer.Serialize(e.Akteure, Json));
+        File.WriteAllText(Path.Combine(halb, "fragen.json"), JsonSerializer.Serialize(e.Fragen, Json));
         File.WriteAllText(Path.Combine(halb, "umgebungen.json"), JsonSerializer.Serialize(e.Umgebungen, Json));
         File.WriteAllText(Path.Combine(halb, "bloecke.json"), JsonSerializer.Serialize(neu, Json));
         Directory.Move(halb, ziel);

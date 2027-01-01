@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading.Channels;
 using Abstractions;
@@ -13,7 +14,7 @@ namespace Infrastructure.Testlauf;
 // ein Debugger; das Backend hält nie an. Nur in Umgebungen der Art Sim mit `Umgebung:Mitschrift`. Anders als die Hinweise der Spur (SpurHinweise) geht hier nichts verloren.
 
 /// <summary><c>Wert</c>: was zwischen den Knoten eines Graphen fließt (docs/04 §4.4b).</summary>
-public enum Nachrichtenart { Command, Event, Hinweis, Frist, Wert }
+public enum Nachrichtenart { Command, Event, Hinweis, Frist, Frage, Antwort, Wert }
 
 /// <summary><c>Offen</c> bleibt stehen, wenn der Prozess mitten im Block endete.</summary>
 public enum Ergebnis { Offen, Fertig, Doppelt, Fehler }
@@ -40,6 +41,7 @@ public sealed class Mitschrift
     private readonly Channel<Zeile> _zeilen = Channel.CreateUnbounded<Zeile>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<Guid, long> _commands = new(), _ablehnungen = new();
     private readonly ConcurrentDictionary<(Guid, long), long> _events = new();
+    private readonly ConcurrentDictionary<object, long> _fragen = new(ReferenceEqualityComparer.Instance);
     private long _nachricht, _schritt;
 
     internal Mitschrift(long nachricht, long schritt) { _nachricht = nachricht; _schritt = schritt; }
@@ -56,6 +58,29 @@ public sealed class Mitschrift
     /// <summary>Die Nummer eines Commands ohne Ziel (am Kopf eines Graphen); kennt ihn keiner, kam er von draußen.</summary>
     public long VonDraussen(Guid id, object command, string? akteur) =>
         _commands.TryGetValue(id, out var nr) ? nr : _commands.GetOrAdd(id, Neu(command, null, string.IsNullOrEmpty(akteur) ? "unbekannt" : WirkerId.FuerAkteur(akteur), null, null));
+
+    /// <summary>Diese Frage stellt ein Akteur; wer sie beantwortet, findet sie an ihr selbst wieder (eine Query hat keine Kennung).</summary>
+    public void Gefragt(IQuery frage, string? akteur) => _fragen[frage] = Neu(frage, null, string.IsNullOrEmpty(akteur) ? "unbekannt" : WirkerId.FuerAkteur(akteur), null, null);
+
+    /// <summary>Beantwortet eine Frage und schreibt es mit; außerhalb eines Testlaufs wird nur beantwortet.</summary>
+    /// <param name="stand">Der Stand, aus dem die Antwort kommt (ein Aggregat); ein Reader hat keinen.</param>
+    public static async Task<IQueryResponse> BeantworteAsync(string block, IQuery frage, Func<Task<IQueryResponse>> antworte, Guid? exemplar = null, Func<object?>? stand = null)
+    {
+        if (Aktuell is not { } m) return await antworte();
+        if (!m._fragen.TryRemove(frage, out var nr)) nr = m.Neu(frage, null, "unbekannt", null, null);
+        var schritt = m.Beginne(block, exemplar, [nr], stand?.Invoke());
+        try
+        {
+            var antwort = await antworte();
+            m.Beende(schritt, null, stand?.Invoke(), [new Hinaus(antwort)]);
+            return antwort;
+        }
+        catch (Exception e)
+        {
+            m.Beende(schritt, null, stand?.Invoke(), [], Ergebnis.Fehler, e.Message);
+            throw;
+        }
+    }
 
     /// <summary>Unter dieser Kennung reist dieselbe Nachricht weiter (der Eingang eines Graphen hat seine eigene).</summary>
     public void Gleich(Guid id, long nr) => _commands.TryAdd(id, nr);
@@ -99,6 +124,8 @@ public sealed class Mitschrift
             FristGesetzt f => ((object)f.Befehl, Nachrichtenart.Frist, (TimeSpan?)f.Nach),
             ITransientEvent => (nachricht, Nachrichtenart.Hinweis, null),
             IEvent => (nachricht, Nachrichtenart.Event, null),
+            IQuery => (nachricht, Nachrichtenart.Frage, null),
+            IQueryResponse => (nachricht, Nachrichtenart.Antwort, null),
             IMessagePayload => (nachricht, Nachrichtenart.Command, null),
             _ => (nachricht, Nachrichtenart.Wert, null),
         };
@@ -115,6 +142,7 @@ public sealed class Mitschrift
     }
 
     // Nachrichten über den generierten Wire-Kontext; Stände stehen dort nicht, für sie gilt derselbe Rückfall wie bei den Snapshots (nur im Testlauf).
+    internal static JsonNode? Knoten(object? wert) => Json(wert) is { } t ? JsonNode.Parse(t) : null;
     private static JsonSerializerOptions? _optionen;
     private static string? Json(object? wert)
     {

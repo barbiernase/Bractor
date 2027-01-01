@@ -36,6 +36,7 @@ public sealed class Buendelblick
     private readonly Dictionary<Type, List<(Buendelart Art, int Stelle)>> _stellen = new();
     private readonly Dictionary<Type, (string Typ, string[] Typen)> _diskriminatoren = new();
     private readonly Dictionary<(int Art, Guid Stream, int Version, int Sub), IEvent[]?> _treffer = new();
+    private readonly Dictionary<(int Art, Guid Stream, int Version, int Sub), (Guid, int)[]> _orte = new();
     private bool _nachgetragen;
 
     public Buendelblick(IEventStoreRepository store, IReadOnlyList<Buendelart> arten)
@@ -64,6 +65,7 @@ public sealed class Buendelblick
     public async Task LadeAsync(IEnumerable<(long Sequenz, EventEnvelope Event)> events, CancellationToken ct)
     {
         _treffer.Clear();
+        _orte.Clear();
         if (!_nachgetragen)
         {
             var felder = _arten.SelectMany(a => a.Glieder).Where(g => g.Art != Schluesselart.Stream)
@@ -106,21 +108,26 @@ public sealed class Buendelblick
         foreach (var (schluessel, art, stelle, idx, payload) in plan)
         {
             var glieder = new IEvent[art.Glieder.Count];
+            var orte = new (Guid, int)[glieder.Length];
             var voll = true;
             for (var j = 0; j < glieder.Length && voll; j++)
             {
-                if (j == stelle) { glieder[j] = payload; continue; }
+                if (j == stelle) { (glieder[j], orte[j]) = (payload, (schluessel.Item2, schluessel.Item3)); continue; }
                 var a = antworten[idx[j]];
                 if (a is null || a.Payload.GetType() != art.Glieder[j].Typ) voll = false;
-                else glieder[j] = a.Payload;
+                else (glieder[j], orte[j]) = (a.Payload, (a.AggregateId, a.AggregateVersion));
             }
             _treffer[schluessel] = voll ? glieder : null;
+            if (voll) _orte[schluessel] = orte;
         }
     }
 
     /// <summary>Das vollständige Bündel <paramref name="art"/> zu diesem Event (seine Events in Reihenfolge der Typargumente), sonst null.</summary>
     public IEvent[]? Gebuendelt(int art, EventEnvelope e) =>
         _treffer.TryGetValue((art, e.AggregateId, e.AggregateVersion, e.SubIndex), out var g) ? g : null;
+
+    /// <summary>Wo die Events dieses vollständigen Bündels im Log stehen (Stream und Version), in derselben Reihenfolge.</summary>
+    public IReadOnlyList<(Guid Stream, int Version)> Orte(int art, EventEnvelope e) => _orte[(art, e.AggregateId, e.AggregateVersion, e.SubIndex)];
 
     private Rueckblick Frage(Buendelglied g, Guid schluessel, long vor)
     {

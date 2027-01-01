@@ -11,10 +11,11 @@ public sealed record Umgebungswissen(IReadOnlyDictionary<string, string[]> Using
 
 /// <param name="Dateien">Pfad in der Solution → Text.</param>
 /// <param name="Bloecke">Karte des Editors (<c>decide:…</c>, <c>apply:…</c>, <c>uebersetzung:…</c>) → ihr Code: daran zeigt sich, was sich geändert hat.</param>
-/// <param name="Akteure">Je Akteur die Commands, die er hineingeben darf.</param>
+/// <param name="Akteure">Je Akteur die Commands und Fragen, die er hineingeben darf.</param>
+/// <param name="Fragen">Die Queries des Modells.</param>
 /// <param name="Unbekannt">Was aus dem Modell noch nicht mitläuft: was dieser Stand von Bractor nicht kennt und Vorgänge, in denen noch etwas offen ist.</param>
 /// <param name="Umgebungen">Je Umgebung des Modells, was in ihr läuft und womit.</param>
-public sealed record Erzeugnis(IReadOnlyDictionary<string, string> Dateien, IReadOnlyDictionary<string, string> Bloecke, IReadOnlyDictionary<string, string[]> Akteure, IReadOnlyList<string> Unbekannt,
+public sealed record Erzeugnis(IReadOnlyDictionary<string, string> Dateien, IReadOnlyDictionary<string, string> Bloecke, IReadOnlyDictionary<string, string[]> Akteure, IReadOnlyList<string> Fragen, IReadOnlyList<string> Unbekannt,
     IReadOnlyDictionary<string, Laufwerte> Umgebungen);
 
 /// <param name="Vorgaenge">Die Vorgänge, deren Werte hier alle festgelegt sind.</param>
@@ -70,7 +71,7 @@ public sealed partial class Erzeuger
         foreach (var v in modell.L("vorgaenge")) e.Vorgang(v);
         e.Leseseite();
         var akteure = e.Akteure();
-        return new Erzeugnis(e._dateien, e._bloecke, akteure, e._unbekannt, e._umgebungen);
+        return new Erzeugnis(e._dateien, e._bloecke, akteure, e._records.Values.Where(r => r.S("kind") == "query").Select(r => r.S("name")).Order(StringComparer.Ordinal).ToList(), e._unbekannt, e._umgebungen);
     }
 
     // ── Schreiben ──
@@ -498,7 +499,7 @@ public sealed partial class Erzeuger
             foreach (var (marke, liste) in new[] { ("IDarf", "darf"), ("IHoert", "hoert") })
                 foreach (var t in a.Namen(liste))
                     if (da.Contains(t)) z.Add($"{marke}<{t}>"); else _unbekannt.Add($"{n}: {t}");
-            aus[n] = a.Namen("darf").Where(t => da.Contains(t) && _records.TryGetValue(t, out var r) && r.S("kind") == "command").Order(StringComparer.Ordinal).ToArray();
+            aus[n] = a.Namen("darf").Where(t => da.Contains(t) && _records.TryGetValue(t, out var r) && r.S("kind") is "command" or "query").Order(StringComparer.Ordinal).ToArray();
             texte.Add(Doku(a.T("doku")) + $"public sealed record {n} : IAkteur" + string.Concat(z.Select(x => ",\n    " + x)) + ";\n");
         }
         var usings = _m.L("aggregate").Concat(_records.Values).Select(a => a.S("namespace")).Where(n => n.StartsWith("Domain.") || IstKatalog(n)).Distinct().Order(StringComparer.Ordinal);

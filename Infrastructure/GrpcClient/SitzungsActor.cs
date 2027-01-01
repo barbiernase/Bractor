@@ -386,6 +386,7 @@ public sealed class SitzungsActor : RahmenActor
         // Die Leseseite, mit Read-your-writes: „mindestens S auf v“ je Stream, den der Client zuletzt beschrieben hat.
         var mindestens = request.Mindestens.Where(m => Guid.TryParse(m.Stream, out _))
             .Select(m => new StreamStand(Guid.Parse(m.Stream), m.Version)).ToList();
+        Testlauf.Mitschrift.Aktuell?.Gefragt(query, akteur?.AkteurFuer(query.GetType()) ?? akteur?.Name);
         Neben(context, _ => _d.Queries.ExecuteAsync(query, mindestens), async t =>
         {
             if (t.IsFaulted && t.Exception!.InnerException is NotSupportedException ns)

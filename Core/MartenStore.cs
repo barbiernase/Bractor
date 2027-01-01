@@ -3,6 +3,12 @@ using Marten;
 
 namespace Core;
 
+/// <summary>Sieht im Testlauf, was eine Wirkung an einer Zeile ändert (<see cref="MartenStore.Zeuge"/>): beim Commit, je Zeile vorher und nachher; <c>null</c> = es gibt sie nicht.</summary>
+public interface IZeilenzeuge
+{
+    void Sah(string dokument, string id, object? vorher, object? nachher);
+}
+
 /// <summary>
 /// Der Marten-Store der <b>Klasse 1</b> (<see cref="IAtomaresZiel"/>, docs/04 §4.3) — die technikspezifische, in ALLEN
 /// Marten-Stores identische Exactly-once-Maschinerie an EINER Stelle. Wirkungen werden nur GEPUFFERT; <see cref="SchreibeMitFortschrittAsync"/>
@@ -46,6 +52,9 @@ public abstract class MartenStore : IAtomaresZiel, IFortschrittImLog
     /// <summary>Der Stream des laufenden Events (gesetzt in <see cref="Stream"/>); null = kein Batch offen.</summary>
     private Guid? _stapelStream;
 
+    /// <summary>Nur im Testlauf: wer die Zeilen sehen will, die die jetzt gepufferten Wirkungen ändern.</summary>
+    public IZeilenzeuge? Zeuge { get; set; }
+
     /// <param name="dokumente">Die Read-Model-Typen, die dieser Store schreibt — eine neue Generation leert sie.</param>
     protected MartenStore(IDocumentStore store, params Type[] dokumente)
     {
@@ -62,7 +71,12 @@ public abstract class MartenStore : IAtomaresZiel, IFortschrittImLog
     protected Task EnqueueStore<T>(Guid id, T document) where T : IReadModel
     {
         PruefeEigen(id, typeof(T));
-        _pending.Add(s => { s.Store(document); return Task.CompletedTask; });
+        var z = Zeuge;
+        _pending.Add(async s =>
+        {
+            z?.Sah(typeof(T).Name, id.ToString(), await s.LoadAsync<T>(id), document);
+            s.Store(document);
+        });
         return Task.CompletedTask;
     }
 
@@ -73,11 +87,14 @@ public abstract class MartenStore : IAtomaresZiel, IFortschrittImLog
     protected Task EnqueueTransform<T>(Guid id, Func<T, T> transform) where T : IReadModel
     {
         PruefeEigen(id, typeof(T));
+        var z = Zeuge;
         _pending.Add(async s =>
         {
             var existing = await s.LoadAsync<T>(id);
             if (existing is null) return;
-            s.Store(transform(existing));
+            var neu = transform(existing);
+            z?.Sah(typeof(T).Name, id.ToString(), existing, neu);
+            s.Store(neu);
         });
         return Task.CompletedTask;
     }
@@ -87,10 +104,13 @@ public abstract class MartenStore : IAtomaresZiel, IFortschrittImLog
     protected Task EnqueueAnlegenOderAendern<T>(Guid id, Func<T?, T> aendern) where T : class, IReadModel
     {
         PruefeEigen(id, typeof(T));
+        var z = Zeuge;
         _pending.Add(async s =>
         {
             var existing = await s.LoadAsync<T>(id);
-            s.Store(aendern(existing));
+            var neu = aendern(existing);
+            z?.Sah(typeof(T).Name, id.ToString(), existing, neu);
+            s.Store(neu);
         });
         return Task.CompletedTask;
     }
@@ -107,7 +127,12 @@ public abstract class MartenStore : IAtomaresZiel, IFortschrittImLog
     protected Task EnqueueZeile<T>(Guid besitzer, T zeile) where T : IReadModel
     {
         PruefeEigen(besitzer, typeof(T));
-        _pending.Add(s => { s.Store(zeile); return Task.CompletedTask; });
+        var z = Zeuge;
+        _pending.Add(async s =>
+        {
+            if (z is not null && Schluessel(zeile) is { } id) z.Sah(typeof(T).Name, id, await s.LoadAsync<T>(id), zeile);
+            s.Store(zeile);
+        });
         return Task.CompletedTask;
     }
 
@@ -115,7 +140,12 @@ public abstract class MartenStore : IAtomaresZiel, IFortschrittImLog
     protected Task EnqueueZeileEntfernen<T>(Guid besitzer, string id) where T : IReadModel
     {
         PruefeEigen(besitzer, typeof(T));
-        _pending.Add(s => { s.Delete<T>(id); return Task.CompletedTask; });
+        var z = Zeuge;
+        _pending.Add(async s =>
+        {
+            z?.Sah(typeof(T).Name, id, await s.LoadAsync<T>(id), null);
+            s.Delete<T>(id);
+        });
         return Task.CompletedTask;
     }
 
@@ -133,7 +163,8 @@ public abstract class MartenStore : IAtomaresZiel, IFortschrittImLog
     protected Task EnqueueGeteilt<T>(string id, Func<T?, T?> aendern) where T : class, IGeteiltesReadModel
     {
         PruefeTyp(typeof(T));
-        _pending.Add(async s => Geteilt(s, await s.LoadAsync<T>(id), aendern));
+        var z = Zeuge;
+        _pending.Add(async s => Geteilt(s, id, await s.LoadAsync<T>(id), aendern, z));
         return Task.CompletedTask;
     }
 
@@ -141,17 +172,22 @@ public abstract class MartenStore : IAtomaresZiel, IFortschrittImLog
     protected Task EnqueueGeteilt<T>(Guid id, Func<T?, T?> aendern) where T : class, IGeteiltesReadModel
     {
         PruefeTyp(typeof(T));
-        _pending.Add(async s => Geteilt(s, await s.LoadAsync<T>(id), aendern));
+        var z = Zeuge;
+        _pending.Add(async s => Geteilt(s, id.ToString(), await s.LoadAsync<T>(id), aendern, z));
         return Task.CompletedTask;
     }
 
-    private static void Geteilt<T>(IDocumentSession s, T? existing, Func<T?, T?> aendern) where T : class
+    private static void Geteilt<T>(IDocumentSession s, string id, T? existing, Func<T?, T?> aendern, IZeilenzeuge? zeuge) where T : class
     {
         var neu = aendern(existing);
+        zeuge?.Sah(typeof(T).Name, id, existing, neu ?? existing);
         if (neu is null) return;
         if (existing is null) s.Insert(neu);   // gleichzeitig angelegt → DocumentAlreadyExistsException
         else s.Store(neu);                     // gleichzeitig geändert → ConcurrencyException (Version aus dem Load)
     }
+
+    /// <summary>Die Id einer Zeile; sie steht nicht in der Signatur, also so, wie Marten die Zeile ablegt (nur für den Zeugen).</summary>
+    private string? Schluessel<T>(T zeile) where T : IReadModel => System.Text.Json.Nodes.JsonNode.Parse(Store.Options.Serializer().ToJson(zeile))?["Id"]?.ToString();
 
     /// <summary>Der Store schreibt nur Typen, die er im Konstruktor nennt — sonst ließe eine neue Generation sie stehen.</summary>
     private void PruefeTyp(Type dokument)
